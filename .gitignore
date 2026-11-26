@@ -1,0 +1,71 @@
+# OS files
+.DS_Store
+.AppleDouble
+.LSOverride
+Icon
+Thumbs.db
+
+# IDE files
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+
+# Environment variables & secrets
+.env
+.env*.local
+*.pem
+*.key
+
+# Node.js
+node_modules/
+dist/
+build/
+coverage/
+.npm/
+*.log
+
+# Gradle / Java / Kotlin
+.gradle/
+build/
+!src/**/build/
+out/
+target/
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+
+# Temporary & test outputs
+test-results/
+.system_generated/
+scratch/
+tmp/
+
+# AI 작업 규칙 · 하네스 문서 (~/config 동기화, 미커밋 유지)
+/CLAUDE.md
+/.claude/
+/AGENTS.md
+/GEMINI.md
+/AI간_협업_구조.md
+/계획/하네스_엔지니어링_규칙.md
+/.team_docs/
+/개발산출물/완료/team_초안_20261110/
+
+# Expo 앱: 네이티브 폴더는 커밋하지 않는다(app.json 설정으로 생성)
+ios/
+android/
+.expo/
+expo-env.d.ts
+*.tsbuildinfo
+.pytest_cache/
+
+# 개인 디자인 프로필 (~/config/localone 에서 동기화, 미커밋 유지)
+/DESIGN.md

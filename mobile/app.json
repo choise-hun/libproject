@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "동네한권",
+    "slug": "localone",
+    "version": "0.0.1",
+    "scheme": "localone",
+    "icon": "./assets/icon.png",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router",
+      "expo-web-browser",
+      ["expo-location", {
+        "locationWhenInUsePermission": "가까운 도서관을 찾을 때만 위치를 써요. 위치는 저장하지 않아요.",
+        "isIosBackgroundLocationEnabled": false,
+        "isAndroidBackgroundLocationEnabled": false,
+        "isAndroidForegroundServiceEnabled": false
+      }],
+      ["expo-image-picker", {
+        "photosPermission": "게시물에 넣을 사진을 고를 때만 써요.",
+        "cameraPermission": "게시물에 넣을 사진을 고를 때만 써요.",
+        "microphonePermission": false
+      }],
+      "expo-notifications"
+    ],
+    "ios": {
+      "bundleIdentifier": "kr.localone.app"
+    },
+    "android": {
+      "package": "kr.localone.app"
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    }
+  }
+}

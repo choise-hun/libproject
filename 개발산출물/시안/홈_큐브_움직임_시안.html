@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="명세" content="../명세/홈_큐브_움직임_고도화.md">
+<title>홈 큐브 움직임 고도화 시안 — 손을 뗀 뒤 움직임</title>
+<!--
+  홈 큐브 움직임 고도화(2026-11-26 win). 짝 문서: 개발산출물/명세/홈_큐브_움직임_고도화.md, 진행: 개발산출물/진행_홈_큐브_움직임.md
+  정할 중심 요소는 하나: 손을 뗀 뒤 큐브·판이 어떻게 움직이는가(el-motion).
+  엔진(Reanimated + Gesture Handler)과 범위(주인공 보기 + 지도 모드)는 사용자가 2026-11-26에 골랐다(시안으로 묻지 않음).
+  큐브는 앱 모양을 줄여 그린 것이다 — 이 시안은 "움직임"만 비교한다(배치·크기·글자는 앱 그대로 두고 바꾸지 않는다).
+-->
+<style>
+  :root {
+    --bg:#E1E1DE; --surface2:#D0CEC8; --surface3:#BFBCB5;
+    --fill1:#E9C970; --fill2:#EDC9A9; --fill3:#B3BFB5;
+    --cream:#EFEFE7; --paper:#EFF1F1; --ink-strong:#2E333F; --text:#1D1D1F; --sub:#71716F;
+    --me-dot:#3B7BDB; --on-dark-sub:#CFD2D8;
+    --r-card:18px; --r-pill:18px;
+    /* 판·큐브(앱 theme: panelFrosted·seamHairline, CUBE_PALETTE 일부) */
+    --panel-frosted:#E8E9E7; --seam:#B9BBBD; --left-face:#C9C7C1;
+    --lid-bold:#EB5324; --lid-coral:#FF7850; --lid-vanilla:#CDBEA0; --lid-sage:#9DB4A0;
+    --on-lid:#FFFFFF;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif; line-height:1.5; }
+  header.page, main { max-width:1280px; margin:0 auto; padding:0 16px; }
+  header.page { padding-top:20px; }
+  h1 { font-size:20px; margin:0 0 4px; } h2 { font-size:17px; margin:0 0 4px; } h3 { font-size:15px; margin:0 0 8px; }
+  .how, .flow, .decided { background:var(--cream); border-radius:var(--r-card); padding:12px 16px; margin:10px 0 0; }
+  .decided { border-left:5px solid var(--ink-strong); }
+  section.element { margin-top:32px; }
+  .status { display:inline-block; font-size:12px; padding:2px 10px; border-radius:var(--r-pill); background:var(--surface2); margin-left:6px; font-weight:400; }
+  .pick { margin:8px 0 0; font-size:14px; }
+  .pick select { font:inherit; padding:4px 8px; border-radius:10px; border:1px solid var(--surface3); background:var(--paper); }
+  .cands { display:grid; grid-template-columns:repeat(auto-fit,minmax(270px,1fr)); gap:16px; margin-top:12px; }
+  .cand { background:var(--paper); border-radius:var(--r-card); padding:14px; border:3px solid transparent; }
+  .cand.recommended { border-color:var(--fill1); } .cand.chosen { border-color:var(--ink-strong); }
+  .badge { display:inline-block; font-size:12px; font-weight:700; padding:1px 9px; border-radius:var(--r-pill); background:var(--fill1); margin-left:6px; }
+  .badge.adopted { background:var(--ink-strong); color:var(--paper); }
+  .cand p, .cand li { font-size:13.5px; margin:6px 0; } .cand ul { padding-left:18px; margin:4px 0; }
+  .lbl { font-weight:700; font-size:12.5px; color:var(--sub); margin-top:10px; display:block; }
+  .phone { width:240px; height:430px; margin:0 auto 10px; background:var(--bg); border-radius:26px; border:5px solid var(--ink-strong); position:relative; overflow:hidden; font-size:11px; }
+  .scr { position:absolute; inset:0; padding:0; background:var(--paper); overflow:hidden; }
+  .btn { border:0; font:inherit; cursor:pointer; border-radius:var(--r-pill); padding:4px 10px; background:var(--ink-strong); color:var(--paper); }
+  .btn.ghost { background:var(--surface2); color:var(--text); }
+  .toast { position:absolute; left:14px; right:14px; bottom:132px; background:var(--ink-strong); color:var(--paper); border-radius:12px; padding:7px 10px; font-size:10px; display:none; z-index:20; }
+  .toast.on { display:block; }
+  .hide { display:none !important; }
+  /* ---- 홈 판(줄여 그린 것) ---- */
+  .board { position:absolute; left:0; right:0; top:0; height:310px; background:var(--panel-frosted); overflow:hidden; touch-action:none; cursor:grab; user-select:none; }
+  .board.dragging { cursor:grabbing; }
+  .layer { position:absolute; inset:0; will-change:transform; }
+  .grid { position:absolute; left:-240px; top:-240px; width:720px; height:790px;
+    background-image:linear-gradient(var(--seam) 1px, transparent 1px), linear-gradient(90deg, var(--seam) 1px, transparent 1px);
+    background-size:48px 48px; opacity:.55; }
+  .cube { position:absolute; left:0; top:0; width:110px; height:103px; transform-origin:50% 50%; will-change:transform; }
+  .cube svg { width:100%; height:100%; display:block; overflow:visible; }
+  .cube .lid { stroke:var(--seam); stroke-width:.6; }
+  .cube .lf { fill:var(--left-face); stroke:var(--seam); stroke-width:.6; }
+  .cube .rf { fill:var(--paper); stroke:var(--seam); stroke-width:.6; }
+  .cube.hero .lf, .cube.hero .rf { stroke:var(--ink-strong); }
+  .cube text { fill:var(--on-lid); font-size:15px; font-weight:500; }
+  .plinth { position:absolute; width:34px; height:26px; border-radius:6px; background:var(--ink-strong); color:var(--paper); font-size:7px; display:flex; flex-direction:column; align-items:center; justify-content:center; line-height:1.1; z-index:6; will-change:transform; }
+  .plinth b { font-size:10px; font-weight:400; }
+  .sheetstub { position:absolute; left:0; right:0; bottom:0; height:120px; background:var(--paper); border-top:1px solid var(--seam); padding:10px 12px; }
+  .sheetstub i { display:block; width:30px; height:3px; border-radius:2px; background:var(--surface3); margin:0 auto 8px; }
+  .sheetstub .row { height:10px; border-radius:4px; background:var(--surface2); margin:6px 0; }
+  .hud { position:absolute; left:8px; top:8px; z-index:10; font-size:9px; color:var(--sub); background:var(--paper); border-radius:8px; padding:2px 6px; opacity:.9; pointer-events:none; }
+  .ctrl { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin-top:12px; }
+  .ctrl label { font-size:13px; display:flex; gap:4px; align-items:center; }
+  .curve { width:100%; height:70px; display:block; margin-top:4px; }
+  .curve path { fill:none; stroke:var(--ink-strong); stroke-width:2; }
+  .curve line { stroke:var(--surface3); stroke-dasharray:3 3; }
+  table { border-collapse:collapse; width:100%; font-size:13px; background:var(--paper); border-radius:var(--r-card); overflow:hidden; }
+  th, td { text-align:left; vertical-align:top; padding:8px 10px; border-bottom:1px solid var(--surface2); }
+  th { background:var(--surface2); }
+  .st { font-size:12px; padding:1px 8px; border-radius:var(--r-pill); background:var(--surface2); white-space:nowrap; }
+  #spec, #except, #fullflow { margin-top:32px; }
+  .state button { font:inherit; border:0; border-radius:var(--r-pill); padding:4px 12px; background:var(--surface2); cursor:pointer; margin:2px; }
+  .state button[aria-pressed="true"] { background:var(--ink-strong); color:var(--paper); }
+  .wide { overflow-x:auto; }
+  code { font-size:12px; background:var(--cream); padding:0 4px; border-radius:4px; }
+</style>
+</head>
+<body>
+<header class="page">
+  <h1>홈 큐브 움직임 고도화 시안 — 손을 뗀 뒤 어떻게 움직일까</h1>
+  <div class="how"><b>보는 법.</b> 휴대폰 안의 판(회색 격자)을 <b>마우스나 손가락으로 끌어 보세요.</b> 끈 반대쪽 모서리의 큐브가 가운데로 크게 와요. 모서리 큐브를 눌러도 바뀌어요. 아래 <b>"세 화면 같이 재생"</b>을 누르면 세 화면에서 같은 손동작이 동시에 재생돼요. 노란 테두리가 <b>추천</b>이에요.</div>
+  <div class="decided"><b>이미 정한 것 (2026-11-26).</b> 엔진은 <code>react-native-reanimated</code> + <code>react-native-gesture-handler</code>로 바로 바꾸고, 범위는 <b>주인공 보기 + 지도 모드</b>예요. 끌기 판정(6px 넘게 끌면 시작, 40px 넘게 끌면 바꾸기, 걸친 이웃 먼저)과 큐브 배치·크기는 바꾸지 않아요. 이 시안은 <b>움직임 느낌</b> 하나만 물어요.</div>
+</header>
+<main>
+
+<section class="element" id="el-motion" data-chosen="B">
+  <h2>정할 것 1. 손을 뗀 뒤 큐브와 판이 어떻게 움직일까 <span class="status">확인</span></h2>
+  <div class="flow"><b>정해진 것.</b> 빈 판을 끌면 판이 손을 그대로 따라오고, 손을 떼면 ① 판은 제자리로 돌아오고 ② 고른 이웃이 주인공 자리로 커지며 오고 ③ 전 주인공은 그 모서리로 작아지며 가요. 지금 앱은 0.8초 곡선 <code>cubic-bezier(.22,1,.36,1)</code>이에요(2026-11-18 "지금 애니메이션이 너무 빨라"로 정한 값). 정할 것은 <b>이 세 움직임의 느낌</b>이에요.</div>
+  <div class="pick">다시 보기: <select data-for="el-motion">
+    <option value="A">후보 A — 지금 곡선 그대로(0.8초)</option>
+    <option value="B">후보 B — 스프링 안착 + 손 속도 이어받기</option>
+    <option value="C">후보 C — B + 짧게 튕겨도 바꾸기</option>
+  </select></div>
+  <div class="ctrl">
+    <button class="btn" id="playDrag">세 화면 같이 재생: 끌어서 바꾸기</button>
+    <button class="btn" id="playFlick">세 화면 같이 재생: 짧고 빠르게 튕기기(30px)</button>
+    <label><input type="checkbox" id="slow"> 4배 느리게 보기</label>
+  </div>
+  <div class="cands">
+    <article class="cand" data-id="A">
+      <h3>후보 A — 지금 곡선 그대로(0.8초)</h3>
+      <div class="phone" data-motion="A"></div>
+      <svg class="curve" viewBox="0 0 200 70" data-curve="A" aria-hidden="true"></svg>
+      <p>움직임은 지금 앱과 똑같고, 바뀌는 건 <b>엔진</b>뿐이에요. 다만 엔진이 UI 스레드로 옮겨 가서, 도서관을 불러오는 중에도 끊기지 않아요.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>빈 판을 끎 → 판이 손을 따라옴 → 손을 뗌 → 손을 빨리 뗐든 천천히 뗐든 늘 같은 0.8초 곡선으로 판이 돌아오고 큐브가 자리를 바꿈 → 40px 안 되게 끌면 제자리.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>손을 뗀 순간에는 손 속도와 상관없이 판이 0에서 다시 출발해요. 빠르게 밀고 놓으면 한 번 "툭" 멈추는 느낌이 있어요</li><li>0.8초 동안 끝까지 천천히 들어와요(넘치지 않음)</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>이미 정한 속도감을 그대로 지켜요. 시험도 시간만 맞추면 돼요. / "쫀득한" 느낌은 생기지 않아요.</p>
+      <span class="lbl">표준 근거</span><p>표준 근거: 새 패턴 — 이유: 앱_표준_패턴.md에 움직임 항목이 없어요. 가까운 기준은 Material 3 "emphasized decelerate" 감속 곡선이에요(정해진 시간 동안 끝으로 갈수록 느려짐).</p>
+    </article>
+    <article class="cand recommended" data-id="B">
+      <h3>후보 B — 스프링 안착 + 손 속도 이어받기 <span class="badge">추천</span></h3>
+      <div class="phone" data-motion="B"></div>
+      <svg class="curve" viewBox="0 0 200 70" data-curve="B" aria-hidden="true"></svg>
+      <p>손을 뗀 순간의 속도를 판이 그대로 이어받고, 스프링으로 살짝(약 3%) 넘었다가 자리에 앉아요. 큐브는 0.8초 안쪽에서 같은 스프링으로 자리를 바꿔요.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>빈 판을 끎 → 판이 손을 따라옴 → 손을 뗌 → 판이 손이 가던 속도로 이어서 움직이다 되돌아와 살짝 넘었다 앉음 → 큐브가 같은 느낌으로 자리를 바꿈 → 40px 안 되게 끌면 제자리(판정은 지금 그대로).</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>빨리 밀고 놓으면 판이 조금 더 가다가 돌아와요. 천천히 놓으면 거의 A처럼 보여요</li><li>거의 다 앉는 시간은 약 0.7초예요(A의 0.8초와 비슷해서 "너무 빨라" 결정은 지켜요)</li><li>하단 창은 이미 스프링(<code>Animated.spring</code>)을 쓰고 있어서 판과 창의 느낌이 같아져요</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>손에 붙는 "쫀득한" 느낌과 하단 창과 같은 결의 움직임을 얻어요. / 끝이 살짝 넘쳐서 A보다 덜 차분해요. 시험은 시간 대신 "끝난 뒤 자리"로 봐야 해요.</p>
+      <span class="lbl">표준 근거</span><p>표준 근거: P-04 아래에서 올라오는 시트 — 손을 놓으면 손 속도를 이어받아 스프링으로 멈추는 자리에 앉는 움직임(iOS 시트·지도 앱 카드), 이 앱의 하단 창과 같은 방식.</p>
+      <p><b>추천 이유:</b> 원하신 "쫀득함"은 대부분 <b>손을 뗀 순간에 속도가 끊기지 않는 것</b>에서 나와요. B는 그것만 더하고 판정·속도감(약 0.7~0.8초)은 지켜서, 정해 둔 홈 동작을 건드리지 않아요. C의 "짧게 튕기기"는 바꾸기가 너무 쉽게 일어날 수 있어서 실기기에서 먼저 본 뒤 정하는 게 안전해요.</p>
+    </article>
+    <article class="cand" data-id="C">
+      <h3>후보 C — B + 짧게 튕겨도 바꾸기</h3>
+      <div class="phone" data-motion="C"></div>
+      <svg class="curve" viewBox="0 0 200 70" data-curve="C" aria-hidden="true"></svg>
+      <p>움직임은 B와 같아요. 여기에 <b>40px이 안 되게 끌어도 빠르게 튕기면</b>(손 뗀 속도 초당 500px 이상) 그쪽 이웃으로 바꿔요.</p>
+      <span class="lbl">누르면 이렇게 이어져요</span>
+      <p>빈 판을 짧고 빠르게 튕김 → 손을 뗌 → 끈 거리가 짧아도 튕긴 반대쪽 이웃이 주인공이 됨 → 천천히 짧게 끌고 놓으면 지금처럼 제자리.</p>
+      <span class="lbl">화면을 열어야 보이는 것</span>
+      <ul><li>"짧고 빠르게 튕기기" 재생에서 A·B는 제자리, C만 바뀌어요</li><li>홈을 위아래로 훑다가 판을 스치기만 해도 주인공이 바뀔 수 있어요</li></ul>
+      <span class="lbl">얻는 것 / 포기하는 것</span>
+      <p>사진 넘기듯 가볍게 바꿀 수 있어요. / 바꾸려고 하지 않았는데 바뀌는 일이 늘 수 있고, 계약 V3의 "40px 미만이면 제자리" 판정을 바꿔야 해요.</p>
+      <span class="lbl">표준 근거</span><p>표준 근거: P-33 가로로 넘기는 띠 — 짧게 튕겨도 속도로 다음 칸으로 넘어가는 넘기기(앱스토어 띠·사진 넘기기).</p>
+    </article>
+  </div>
+</section>
+
+<section id="except">
+  <h2>잘 안 될 때 보이는 화면</h2>
+  <div class="state" id="exTabs">
+    <button aria-pressed="true" data-ex="0">움직이는 중에 다시 끎</button><button aria-pressed="false" data-ex="1">큐브 위에서 끌기 시작</button><button aria-pressed="false" data-ex="2">지도 모드 받기 실패·늦음</button><button aria-pressed="false" data-ex="3">시스템 "동작 줄이기" 켜짐</button>
+  </div>
+  <div class="how" style="max-width:640px"><p data-exmsg style="margin:0"></p></div>
+</section>
+
+<section id="fullflow">
+  <h2>처음부터 끝까지 이렇게 써요</h2>
+  <ol>
+    <li>사용자가 홈을 열면 동네한권이 가장 가까운 도서관을 주인공 큐브로 크게, 이웃 3곳을 모서리에 걸쳐 보여 준다(지금과 같음).</li>
+    <li>사용자가 빈 판(큐브·기점 위에서 시작해도 됨)을 6px 넘게 끌면 판이 손가락에 붙어 따라온다. 이때 화면은 다시 그리지 않고 UI 스레드에서 판만 옮긴다.</li>
+    <li>사용자가 손을 떼면 40px 이상일 때 끈 반대쪽 이웃이 주인공이 되고, 판·큐브·기점이 <b>정할 것 1</b>에서 고른 움직임(B 스프링, 판은 손 뗀 속도 이어받기)으로 자리를 바꾼다. 40px 미만이면 판만 제자리로 돌아온다.</li>
+    <li>사용자가 기점("지도 보기")을 누르면 지도 모드가 된다. 지도 모드에서 판을 끌면 고리·큐브·이름표·받침이 한 판으로 손을 따라오고, 끄는 동안 화면을 다시 그리지 않는다.</li>
+    <li>지도 모드에서 손을 떼면 옮긴 자리를 기준으로 가까운 4곳을 다시 받는다. 받는 동안 판은 끈 자리에 그대로 있고, 받으면 같은 순간에 새 배치로 바뀐다. 받지 못하면 판이 제자리로 돌아온다.</li>
+    <li>사용자가 기점을 다시 누르면 원래 주인공 보기로 돌아온다(지금과 같음).</li>
+  </ol>
+</section>
+
+<section id="spec">
+  <h2>명세</h2>
+  <div class="wide"><table>
+    <tr><th>요소</th><th>채택안(기본 선택)</th><th>차선</th><th>탈락안</th><th>이유(사용자 말)</th><th>값</th><th>유저 플로우</th><th>상태</th></tr>
+    <tr data-el="el-motion"><td>1. 손을 뗀 뒤 움직임</td><td>B 스프링 안착 + 손 속도 이어받기</td><td>A 지금 곡선 그대로(0.8초)</td><td>C B + 짧게 튕겨도 바꾸기</td><td>"B 스프링 + 손 속도 (추천)"</td><td>A: <code>withTiming</code> 800ms <code>Easing.bezier(.22,1,.36,1)</code> · B: <code>withSpring</code> <code>dampingRatio 0.75</code>, 판은 손 뗀 속도(<code>velocity</code>) 이어받기, 거의 앉는 시간 약 0.7초(넘침 약 3%) · C: B + 손 뗀 속도 ≥ 500px/s면 40px 미만도 바꾸기</td><td>끌기 → 손 뗌 → 판 제자리 + 큐브 자리 바꿈</td><td><span class="st">확인</span></td></tr>
+    <tr><td>엔진</td><td><code>react-native-reanimated</code> 4 + <code>react-native-gesture-handler</code> 3(지금 expo-router 의존으로 4.7.1·3.5.0 설치됨)</td><td>내장 <code>Animated</code> 네이티브 드라이버</td><td>2단계로 나눠서</td><td>"Reanimated로 바로 (추천)"</td><td><code>package.json</code> 직접 의존(<code>npx expo install</code>), 앱 루트 <code>GestureHandlerRootView</code></td><td>—</td><td><span class="st">확인</span></td></tr>
+    <tr><td>범위</td><td>주인공 보기 + 지도 모드</td><td>주인공 보기만</td><td>+ 하단 창</td><td>"주인공 보기 + 지도 모드 (추천)"</td><td><code>FacadeHome.tsx</code>(<code>FacadeHome</code>·<code>MapBoard</code>)만. <code>useHomeSheet.ts</code>는 그대로</td><td>—</td><td><span class="st">확인</span></td></tr>
+    <tr><td>끌기 판정</td><td>지금 그대로: 6px 넘게 끌면 시작, 손 떼면 40px 이상일 때 바꾸기, 걸친 이웃 먼저(<code>pickByDragScene</code>)</td><td>—</td><td>—</td><td>기존 결정(계약 V3)</td><td>6 / 40px, 코사인 0.3</td><td>—</td><td><span class="st">확인</span></td></tr>
+    <tr><td>끄는 동안 판</td><td>손을 1:1로 따라감(지금과 같음), UI 스레드</td><td>—</td><td>—</td><td>묻지 않음</td><td>배율 1.0, 저항 없음</td><td>—</td><td><span class="st">기본값(Claude)</span></td></tr>
+    <tr><td>움직이는 중에 다시 끎</td><td>판을 잡는 순간 판 움직임을 멈추고 그 자리에서 손을 따라감. 큐브 자리 바꿈은 끝까지 감</td><td>—</td><td>—</td><td>묻지 않음</td><td><code>cancelAnimation(pan)</code></td><td>—</td><td><span class="st">기본값(Claude)</span></td></tr>
+    <tr><td>지도 모드 끈 뒤</td><td>받는 동안 판을 끈 자리에 두고, 받으면 같은 순간 새 배치 + 판 위치 0. 실패하면 판이 제자리로(정할 것 1과 같은 움직임)</td><td>지금처럼 손 떼자마자 판을 0으로 되돌림</td><td>—</td><td>묻지 않음(지금은 손을 떼면 옛 배치로 튀었다가 새 배치로 한 번 더 바뀜)</td><td>—</td><td>끌기 → 손 뗌 → (받는 중 그대로) → 새 4곳</td><td><span class="st">기본값(Claude)</span></td></tr>
+    <tr><td>시스템 "동작 줄이기"</td><td>켜져 있으면 움직임 없이 바로 새 자리(Reanimated 기본 <code>ReduceMotion.System</code>)</td><td>설정과 상관없이 움직임</td><td>—</td><td>묻지 않음</td><td>—</td><td>—</td><td><span class="st">기본값(Claude)</span></td></tr>
+    <tr><td>iOS 120Hz</td><td>Info.plist <code>CADisableMinimumFrameDurationOnPhone = true</code>(ProMotion 아이폰에서 120Hz 허용)</td><td>60Hz 그대로</td><td>—</td><td>묻지 않음</td><td><code>app.config.js</code> <code>ios.infoPlist</code></td><td>—</td><td><span class="st">미확인(임시: 추천안)</span></td></tr>
+    <tr><td>웹</td><td>같은 코드(Reanimated·Gesture Handler 웹 구현), 마우스 끌기 그대로</td><td>—</td><td>—</td><td>묻지 않음</td><td><code>Platform</code> 분기 없음(지도 모드 웹 "누르는 순간 받기" 분기는 Gesture Handler가 대신해서 없앰)</td><td>—</td><td><span class="st">기본값(Claude)</span></td></tr>
+  </table></div>
+</section>
+</main>
+
+<script>
+  // ── 채택안 표시(템플릿 그대로) ──
+  function mark(el, id) {
+    el.querySelectorAll('.cand').forEach(function (c) {
+      c.classList.toggle('chosen', c.dataset.id === id);
+      var old = c.querySelector('.badge.adopted'); if (old) old.remove();
+      if (id && c.dataset.id === el.dataset.chosen) { var s = document.createElement('span'); s.className = 'badge adopted'; s.textContent = '채택'; c.querySelector('h3').appendChild(s); }
+    });
+    var sel = el.querySelector('select[data-for]'); if (sel && id) sel.value = id;
+  }
+  document.querySelectorAll('section.element').forEach(function (el) {
+    mark(el, el.dataset.chosen || '');
+    var sel = el.querySelector('select[data-for]');
+    if (sel) { if (!el.dataset.chosen) sel.insertAdjacentHTML('afterbegin', '<option value="" selected>(아직 고르지 않음)</option>');
+      sel.addEventListener('change', function () { mark(el, sel.value || el.dataset.chosen); }); }
+  });
+
+  // ── 예외 화면 ──
+  var ex = [
+    '판이 제자리로 돌아오는 중에 다시 잡으면, 판은 그 자리에서 멈추고 바로 손을 따라와요(다시 0에서 출발하지 않음). 큐브 자리 바꿈은 끝까지 가고, 새로 손을 떼면 그때 다시 판정해요.',
+    '주인공·이웃 큐브나 기점 위에서 누르기 시작해도 6px 넘게 움직이면 판이 끌기를 가져가고, 그 누름은 취소돼요(눌린 것으로 치지 않음 — 방문 페이지로 넘어가지 않음). 6px 안에서 떼면 지금처럼 눌림이에요.',
+    '지도 모드에서 손을 뗀 뒤 다시 받기에 실패하거나 늦게 오면 판은 끈 자리에 머물다가 실패하면 제자리로 돌아와요(지금 배치 그대로). 받는 중에 다시 끌면 늦게 온 응답은 버려요(지금과 같은 "마지막 것만" 규칙).',
+    '아이폰·안드로이드 설정에서 "동작 줄이기"를 켜 두면 판과 큐브가 움직임 없이 바로 새 자리에 나타나요. 끄는 동안 손을 따라오는 것은 그대로예요.'
+  ];
+  var exMsg = document.querySelector('[data-exmsg]'); exMsg.textContent = ex[0];
+  document.querySelectorAll('#exTabs button').forEach(function (b) {
+    b.addEventListener('click', function () {
+      document.querySelectorAll('#exTabs button').forEach(function (x) { x.setAttribute('aria-pressed', x === b); });
+      exMsg.textContent = ex[+b.dataset.ex];
+    });
+  });
+
+  // ── 움직임 엔진(시안용 흉내) ──
+  var SLOW = function () { return document.getElementById('slow').checked ? 4 : 1; };
+  function bezier(p1x, p1y, p2x, p2y) {
+    function cx(t) { return 3 * p1x * t * (1 - t) * (1 - t) + 3 * p2x * t * t * (1 - t) + t * t * t; }
+    function cy(t) { return 3 * p1y * t * (1 - t) * (1 - t) + 3 * p2y * t * t * (1 - t) + t * t * t; }
+    return function (x) { var lo = 0, hi = 1, t = x; for (var i = 0; i < 30; i++) { t = (lo + hi) / 2; if (cx(t) < x) lo = t; else hi = t; } return cy(t); };
+  }
+  var EASE = bezier(0.22, 1, 0.36, 1);
+  var MOVE_MS = 800;
+  // 스프링: 감쇠비 0.75, 고유 진동수 8 rad/s(거의 앉는 시간 약 0.7초, 넘침 약 3%)
+  var ZETA = 0.75, OMEGA = 8;
+  // 값 하나를 from → to로. v0는 손 뗀 속도(단위/초, 스프링만 씀)
+  function tween(kind, from, to, v0, onFrame, onDone) {
+    var start = null, x = from, v = v0 || 0, last = null, id = { stop: false };
+    function step(ts) {
+      if (id.stop) return;
+      if (start == null) { start = ts; last = ts; }
+      var dt = Math.min(0.032, (ts - last) / 1000) / SLOW(); last = ts;
+      if (kind === 'A') {
+        var p = Math.min(1, (ts - start) / (MOVE_MS * SLOW()));
+        x = from + (to - from) * EASE(p);
+        onFrame(x);
+        if (p >= 1) { onDone && onDone(); return; }
+      } else {
+        // 반-암시적 오일러, 작은 걸음으로 나눔
+        for (var k = 0; k < 4; k++) { var h = dt / 4; var a = -OMEGA * OMEGA * (x - to) - 2 * ZETA * OMEGA * v; v += a * h; x += v * h; }
+        onFrame(x);
+        if (Math.abs(x - to) < 0.05 && Math.abs(v) < 0.5) { onFrame(to); onDone && onDone(); return; }
+      }
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+    return id;
+  }
+
+  // ── 휴대폰 하나 = 판 하나 ──
+  var BW = 230, BH = 310; // 판 크기(휴대폰 안쪽 폭 230)
+  // 자리: 0 = 주인공, 1~3 = 모서리(왼쪽 위·오른쪽 위·오른쪽 아래). 주인공은 판 가운데보다 약간 오른쪽 위, 기점은 왼쪽 아래
+  var SLOTS = [
+    { x: 128, y: 138, s: 1.25 },
+    { x: 6, y: 34, s: 0.62 },
+    { x: 226, y: 26, s: 0.62 },
+    { x: 220, y: 300, s: 0.62 }
+  ];
+  var ORIGIN = { x: 40, y: 250 };
+  var LIBS = [
+    { name: '정독', lid: 'var(--lid-bold)' },
+    { name: '종로', lid: 'var(--lid-sage)' },
+    { name: '삼청', lid: 'var(--lid-coral)' },
+    { name: '사직', lid: 'var(--lid-vanilla)' }
+  ];
+  function cubeSvg(lib) {
+    return '<svg viewBox="0 0 220 206" aria-hidden="true">' +
+      '<polygon class="lid" style="fill:' + lib.lid + '" points="110,12 206,67.4 110,122.8 14,67.4"/>' +
+      '<polygon class="lf" points="14,67.4 110,122.8 110,200 14,144.6"/>' +
+      '<polygon class="rf" points="206,67.4 110,122.8 110,200 206,144.6"/>' +
+      '<text x="66" y="92" transform="rotate(-30 110 67) skewX(30)" style="font-size:30px">' + lib.name + '</text></svg>';
+  }
+
+  function Board(phone, kind) {
+    var self = this;
+    this.kind = kind;
+    phone.innerHTML =
+      '<div class="scr"><div class="board" role="application" aria-label="홈 판 — 끌어서 주인공 바꾸기">' +
+      '<div class="hud"></div><div class="layer"><div class="grid"></div></div></div>' +
+      '<div class="sheetstub"><i></i><div class="row" style="width:60%"></div><div class="row"></div><div class="row" style="width:80%"></div></div>' +
+      '<div class="toast">방문 페이지로 넘어가요(시안에서는 여기까지)</div></div>';
+    this.board = phone.querySelector('.board');
+    this.layer = phone.querySelector('.layer');
+    this.grid = phone.querySelector('.grid');
+    this.hud = phone.querySelector('.hud');
+    this.toast = phone.querySelector('.toast');
+    this.pan = { x: 0, y: 0 };
+    this.panAnim = [];
+    // 큐브마다 지금 자리 값과 맡은 자리 번호
+    this.cubes = LIBS.map(function (lib, i) {
+      var el = document.createElement('button');
+      el.className = 'cube' + (i === 0 ? ' hero' : '');
+      el.style.background = 'none'; el.style.border = '0'; el.style.padding = '0'; el.style.cursor = 'pointer';
+      el.setAttribute('aria-label', lib.name + (i === 0 ? ' 방문 페이지' : ' 크게 보기'));
+      el.innerHTML = cubeSvg(lib);
+      self.layer.appendChild(el);
+      var s = SLOTS[i];
+      return { el: el, name: lib.name, slot: i, x: s.x, y: s.y, s: s.s, anims: [] };
+    });
+    this.plinth = document.createElement('div');
+    this.plinth.className = 'plinth'; this.plinth.innerHTML = '<b>+</b>지도 보기';
+    this.layer.appendChild(this.plinth);
+    this.render();
+    this.hud.textContent = kind === 'A' ? '곡선 0.8초' : kind === 'B' ? '스프링' : '스프링 + 튕기기';
+
+    // 손 입력
+    var down = null, samples = [], moved = false, target = null;
+    this.board.addEventListener('pointerdown', function (e) {
+      self.board.setPointerCapture(e.pointerId);
+      down = { x: e.clientX, y: e.clientY }; samples = [{ t: performance.now(), x: e.clientX, y: e.clientY }]; moved = false;
+      target = e.target.closest('.cube');
+    });
+    this.board.addEventListener('pointermove', function (e) {
+      if (!down) return;
+      var dx = e.clientX - down.x, dy = e.clientY - down.y;
+      samples.push({ t: performance.now(), x: e.clientX, y: e.clientY }); if (samples.length > 8) samples.shift();
+      if (!moved && Math.hypot(dx, dy) > 6) { moved = true; self.grab(); self.board.classList.add('dragging'); }
+      if (moved) self.move(dx, dy);
+    });
+    this.board.addEventListener('pointerup', function (e) {
+      if (!down) return;
+      var dx = e.clientX - down.x, dy = e.clientY - down.y;
+      self.board.classList.remove('dragging');
+      if (moved) {
+        var now = performance.now(), a = samples[0];
+        for (var i = samples.length - 1; i >= 0; i--) { if (now - samples[i].t > 80) { a = samples[i]; break; } a = samples[i]; }
+        var dt = Math.max(1, now - a.t) / 1000;
+        self.release(dx, dy, (e.clientX - a.x) / dt, (e.clientY - a.y) / dt);
+      } else if (target) {
+        var c = self.cubes.find(function (q) { return q.el === target; });
+        if (c.slot === 0) self.showToast(); else self.swapTo(c);
+      }
+      down = null;
+    });
+  }
+  Board.prototype.render = function () {
+    var p = this.pan;
+    this.layer.style.transform = 'translate(' + p.x + 'px,' + p.y + 'px)';
+    this.cubes.forEach(function (c) {
+      c.el.style.transform = 'translate(' + (c.x - 55) + 'px,' + (c.y - 51.5) + 'px) scale(' + c.s + ')';
+      c.el.style.zIndex = c.slot === 0 ? 4 : 2;
+      c.el.classList.toggle('hero', c.slot === 0);
+      c.el.setAttribute('aria-label', c.name + (c.slot === 0 ? ' 방문 페이지' : ' 크게 보기'));
+    });
+    this.plinth.style.transform = 'translate(' + (ORIGIN.x - 17) + 'px,' + (ORIGIN.y - 13) + 'px)';
+  };
+  Board.prototype.showToast = function () { var t = this.toast; t.classList.add('on'); clearTimeout(t._t); t._t = setTimeout(function () { t.classList.remove('on'); }, 1600); };
+  Board.prototype.grab = function () { this.panAnim.forEach(function (a) { a.stop = true; }); this.panAnim = []; this.grabAt = { x: this.pan.x, y: this.pan.y }; };
+  Board.prototype.move = function (dx, dy) { this.pan.x = this.grabAt.x + dx; this.pan.y = this.grabAt.y + dy; this.render(); };
+  Board.prototype.release = function (dx, dy, vx, vy) {
+    var self = this, k = this.kind;
+    // 판 제자리로(B·C는 손 뗀 속도 이어받기)
+    ['x', 'y'].forEach(function (ax) {
+      self.panAnim.push(tween(k, self.pan[ax], 0, ax === 'x' ? vx : vy, function (v) { self.pan[ax] = v; self.render(); }));
+    });
+    // 판정: 40px 이상(C는 빠르면 짧아도), 끈 반대 방향과 가장 가까운 걸친 이웃(코사인 0.3 초과)
+    var dist = Math.hypot(dx, dy), speed = Math.hypot(vx, vy);
+    var ok = dist >= 40 || (k === 'C' && speed >= 500);
+    if (!ok) return;
+    var want = { x: -dx / dist, y: -dy / dist }, hero = this.cubes.find(function (c) { return c.slot === 0; });
+    var best = null, bestCos = 0.3;
+    this.cubes.forEach(function (c) {
+      if (c.slot === 0) return;
+      var s = SLOTS[c.slot], h = SLOTS[0], vx2 = s.x - h.x, vy2 = s.y - h.y, n = Math.hypot(vx2, vy2);
+      var cos = (vx2 * want.x + vy2 * want.y) / n;
+      if (cos > bestCos) { bestCos = cos; best = c; }
+    });
+    if (best) this.swapTo(best);
+  };
+  Board.prototype.swapTo = function (c) {
+    var self = this, hero = this.cubes.find(function (q) { return q.slot === 0; });
+    hero.slot = c.slot; c.slot = 0;
+    [hero, c].forEach(function (q) {
+      q.anims.forEach(function (a) { a.stop = true; });
+      var s = SLOTS[q.slot];
+      q.anims = ['x', 'y', 's'].map(function (key) {
+        return tween(self.kind, q[key], s[key], 0, function (v) { q[key] = v; self.render(); });
+      });
+    });
+    this.render();
+  };
+  // 같은 손동작 재생: path = [[ms, dx, dy], …]
+  Board.prototype.play = function (path) {
+    var self = this, t0 = null, i = 0, samples = [];
+    this.grab();
+    function step(ts) {
+      if (t0 == null) t0 = ts;
+      var t = (ts - t0) / SLOW();
+      while (i < path.length - 1 && path[i + 1][0] <= t) i++;
+      var a = path[i], b = path[Math.min(i + 1, path.length - 1)];
+      var f = b[0] === a[0] ? 1 : Math.min(1, (t - a[0]) / (b[0] - a[0]));
+      var dx = a[1] + (b[1] - a[1]) * f, dy = a[2] + (b[2] - a[2]) * f;
+      self.move(dx, dy);
+      if (t >= path[path.length - 1][0]) {
+        var p = path[path.length - 2], q = path[path.length - 1], dt = (q[0] - p[0]) / 1000;
+        self.release(q[1], q[2], (q[1] - p[1]) / dt, (q[2] - p[2]) / dt);
+        return;
+      }
+      requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  };
+
+  var boards = Array.prototype.map.call(document.querySelectorAll('.phone[data-motion]'), function (ph) { return new Board(ph, ph.dataset.motion); });
+  // 왼쪽 아래로 70px 끌기(220ms, 끝으로 갈수록 빨라짐) → 오른쪽 위 이웃
+  document.getElementById('playDrag').addEventListener('click', function () {
+    boards.forEach(function (b) { b.play([[0, 0, 0], [120, -18, 14], [200, -46, 34], [240, -62, 46]]); });
+  });
+  // 30px만 빠르게(60ms) 튕기기 → C만 바뀜
+  document.getElementById('playFlick').addEventListener('click', function () {
+    boards.forEach(function (b) { b.play([[0, 0, 0], [30, -8, 6], [60, -24, 18]]); });
+  });
+
+  // 곡선 그림(값 0 → 1, 가로 = 시간 0~1.2초)
+  document.querySelectorAll('svg[data-curve]').forEach(function (svg) {
+    var k = svg.dataset.curve, pts = [];
+    if (k === 'A') { for (var i = 0; i <= 60; i++) { var t = i / 60 * 1.2, p = Math.min(1, t / 0.8); pts.push([t, EASE(p)]); } }
+    else { var x = 0, v = 0, h = 0.002; for (var j = 0; j <= 600; j++) { if (j % 10 === 0) pts.push([j * h, x]); var a = -OMEGA * OMEGA * (x - 1) - 2 * ZETA * OMEGA * v; v += a * h; x += v * h; } }
+    var d = pts.map(function (q, n) { return (n ? 'L' : 'M') + (q[0] / 1.2 * 190 + 5).toFixed(1) + ' ' + (62 - q[1] * 50).toFixed(1); }).join(' ');
+    svg.innerHTML = '<line x1="5" x2="195" y1="12" y2="12"/><line x1="131.7" x2="131.7" y1="4" y2="66"/><path d="' + d + '"/>' +
+      '<text x="134" y="66" style="font-size:8px;fill:var(--sub)">0.8초</text><text x="150" y="10" style="font-size:8px;fill:var(--sub)">도착 자리</text>';
+  });
+</script>
+</body>
+</html>

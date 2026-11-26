@@ -1,0 +1,1297 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>동네한권 · VISIT-1 시안 — 파사드 도트 그리드 &amp; 입체 스파인 블록 홈 (시안 C 채택)</title>
+<!--
+  VISIT-1 방향 기반 조형 홈 (마쓰야 긴자 파사드 도트 그리드 + 하라 켄야 입체 매스 & 스케일 룰러 결합 — 시안 C 채택).
+  - 색·곡률은 개발산출물/디자인_기준.md 토큰(:root)만 참조한다.
+  - 채택안: data-chosen="C" (후보 A·B·C 모두 보존).
+  - 외부 네트워크 의존 없음, 단일 HTML 파일로 동작.
+-->
+<style>
+  :root {
+    /* 개발산출물/디자인_기준.md 확정 토큰 (warm, M1 기본) */
+    --bg: #E1E1DE;
+    --surface2: #D0CEC8;
+    --surface3: #BFBCB5;
+    --fill1: #E9C970;
+    --fill2: #EDC9A9;
+    --fill3: #B3BFB5;
+    --cream: #EFEFE7;
+    --paper: #EFF1F1;
+    --ink-strong: #2E333F;
+    --text: #1D1D1F;
+    --pin-closed: #78736C;
+    --ink-muted: #6B6B66;
+
+    /* 조형·질감 파생 토큰 (:root 한 곳에서만 정의) */
+    --panel-frosted: color-mix(in srgb, var(--paper) 58%, var(--bg));
+    --panel-lit: color-mix(in srgb, var(--paper) 84%, var(--cream));
+    --seam-hairline: color-mix(in srgb, var(--ink-strong) 14%, var(--bg));
+    --seam-highlight: color-mix(in srgb, var(--paper) 75%, transparent);
+    --rivet-base: color-mix(in srgb, var(--ink-strong) 34%, var(--surface3));
+    --rivet-shine: color-mix(in srgb, var(--paper) 90%, var(--bg));
+    --relief-side-dark: color-mix(in srgb, var(--ink-strong) 26%, var(--surface3));
+    --relief-bottom-mid: color-mix(in srgb, var(--ink-strong) 15%, var(--surface2));
+    --shadow-ambient: rgba(28, 30, 36, 0.14);
+    --shadow-cast: rgba(28, 30, 36, 0.22);
+    --shadow-deep: rgba(20, 22, 28, 0.30);
+    --glow-warm: rgba(233, 201, 112, 0.24);
+    --backdrop-dim: rgba(29, 29, 31, 0.28);
+
+    /* 형태 토큰 */
+    --r-card: 18px;
+    --r-pill: 18px;
+    --r-arch: 23px 23px 6px 6px;
+    --r-block: 3px;
+  }
+
+  /* 룩 프리셋 전환 지원 */
+  body[data-look="modern"] {
+    --bg: #CDCDCB; --surface2: #BDBDBA; --surface3: #A8A8A5;
+    --fill1: #FB5102; --fill2: #F2F2EF; --fill3: #9AA0B4;
+    --cream: #E9E9E6; --paper: #E6E6E4; --ink-strong: #1C1E2A;
+    --r-card: 6px; --r-pill: 6px; --r-arch: 3px;
+  }
+  /* toffee: fill2(캐러멜 앰버 #C88A56)·fill3(올리브 세이지 #7E8C7D)로 포인트 색 겹침 해소 */
+  body[data-look="toffee"] {
+    --bg: #E4E2DB; --surface2: #D5CFC4; --surface3: #C2BBAD;
+    --fill1: #6E5140; --fill2: #C88A56; --fill3: #7E8C7D;
+    --cream: #EEEFED; --paper: #EEEFED; --ink-strong: #332A27;
+  }
+  /* oxford: 배경·표면·백색(bg, surface2, surface3, cream, paper)을 modern과 동일하게 통일해 네이비·탄 포인트 대비 극대화 */
+  body[data-look="oxford"] {
+    --bg: #CDCDCB; --surface2: #BDBDBA; --surface3: #A8A8A5;
+    --fill1: #35557F; --fill2: #D2B48C; --fill3: #7A93AC;
+    --cream: #E9E9E6; --paper: #E6E6E4; --ink-strong: #002147;
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "Pretendard", "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif;
+    line-height: 1.5;
+    transition: background 0.25s ease, color 0.25s ease;
+  }
+  button, select { font: inherit; color: inherit; cursor: pointer; }
+
+  header.page {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 24px 18px 10px;
+  }
+  header.page h1 {
+    font-size: 21px;
+    margin: 0 0 6px;
+    letter-spacing: -0.02em;
+  }
+  .how {
+    background: var(--cream);
+    border-radius: var(--r-card);
+    padding: 14px 18px;
+    border-left: 5px solid var(--ink-strong);
+    font-size: 14px;
+  }
+  main {
+    max-width: 1240px;
+    margin: 0 auto;
+    padding: 0 18px 56px;
+  }
+
+  /* ---- 상단 풀스케일 인터랙티브 시연 스테이지 (시안 C 집중 체험) ---- */
+  .hero-stage {
+    margin-top: 20px;
+    background: var(--paper);
+    border-radius: var(--r-card);
+    padding: 20px;
+    box-shadow: 0 8px 28px var(--shadow-ambient);
+    display: grid;
+    grid-template-columns: 390px 1fr;
+    gap: 28px;
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .hero-stage { grid-template-columns: 1fr; }
+  }
+
+  .toolbar-group {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .pill-btn {
+    border: 1px solid var(--surface3);
+    background: var(--cream);
+    padding: 5px 13px;
+    border-radius: 9999px;
+    font-size: 13px;
+    font-weight: 600;
+    transition: all 0.15s ease;
+  }
+  .pill-btn[aria-pressed="true"] {
+    background: var(--ink-strong);
+    color: var(--paper);
+    border-color: var(--ink-strong);
+  }
+
+  /* ---- 390x760 기준 풀스케일 휴대폰 프레임 (질감·조명·입체감 극대화) ---- */
+  .phone-full {
+    position: relative;
+    width: 390px;
+    max-width: 100%;
+    height: 760px;
+    margin: 0 auto;
+    border-radius: 40px;
+    border: 8px solid var(--ink-strong);
+    background: var(--panel-frosted);
+    box-shadow: 0 24px 60px var(--shadow-deep), inset 0 1px 0 var(--seam-highlight);
+    overflow: hidden;
+    user-select: none;
+  }
+
+  /* 미세 콘크리트·프로스티드 유리 질감 오버레이 */
+  .grain-overlay {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 2;
+    opacity: 0.42;
+    mix-blend-mode: multiply;
+  }
+
+  /* 마쓰야 긴자 파사드 모듈 그리드 (4열 x 5행) */
+  .facade-board {
+    position: absolute;
+    inset: 0;
+    bottom: 64px;
+    background:
+      radial-gradient(circle at 50% 44%, var(--panel-lit) 0%, var(--panel-frosted) 62%, var(--bg) 100%);
+    overflow: hidden;
+  }
+  .facade-grid {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    top: 74px;
+    bottom: 78px;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    grid-template-rows: repeat(4, 1fr);
+    border-top: 1px solid var(--seam-hairline);
+    border-left: 1px solid var(--seam-hairline);
+  }
+  .facade-bay {
+    position: relative;
+    border-right: 1px solid var(--seam-hairline);
+    border-bottom: 1px solid var(--seam-hairline);
+    box-shadow: inset 1px 1px 0 var(--seam-highlight);
+  }
+  /* 유리 접합부 금속 리벳 도트 (4 모서리) */
+  .rivet {
+    position: absolute;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, var(--rivet-shine), var(--rivet-base));
+    box-shadow: 0 1px 1px var(--shadow-ambient);
+  }
+  .rivet.tl { top: 6px; left: 6px; }
+  .rivet.tr { top: 6px; right: 6px; }
+  .rivet.bl { bottom: 6px; left: 6px; }
+  .rivet.br { bottom: 6px; right: 6px; }
+
+  /* 상단 검색 바 (마쓰야 긴자 상단 수평 프레임 일체형) */
+  .top-search-wrap {
+    position: absolute;
+    top: 16px;
+    left: 16px;
+    right: 16px;
+    z-index: 10;
+  }
+  .top-search-bar {
+    display: flex;
+    align-items: center;
+    height: 44px;
+    background: var(--paper);
+    border: 1px solid var(--seam-hairline);
+    border-radius: 6px;
+    padding: 0 6px 0 14px;
+    box-shadow: 0 6px 16px var(--shadow-ambient), inset 0 1px 0 var(--seam-highlight);
+  }
+  .top-search-bar .search-trigger {
+    flex: 1;
+    text-align: left;
+    border: 0;
+    background: transparent;
+    color: var(--ink-muted);
+    font-size: 13px;
+    padding: 8px 0;
+  }
+  .top-search-bar .find-trigger {
+    border: 1px solid var(--seam-hairline);
+    background: var(--fill1);
+    color: var(--text);
+    font-size: 12px;
+    font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 4px;
+    box-shadow: inset 0 1px 0 var(--seam-highlight);
+  }
+
+  /* 수평 스케일 룰러 트랙 (하라 켄야 북 레퍼런스 하단 사진 모티브) */
+  .ruler-track {
+    position: absolute;
+    left: 16px;
+    right: 16px;
+    top: 50%;
+    height: 36px;
+    transform: translateY(-50%);
+    background: linear-gradient(180deg, var(--surface2) 0%, var(--cream) 28%, var(--paper) 100%);
+    border-top: 1px solid var(--surface3);
+    border-bottom: 1px solid var(--seam-hairline);
+    box-shadow: inset 0 2px 4px var(--shadow-ambient), 0 1px 0 var(--seam-highlight);
+    z-index: 4;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    padding: 0 10px 3px;
+    font-size: 10px;
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    color: var(--ink-muted);
+  }
+  .ruler-ticks {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 0;
+    height: 14px;
+    background-image:
+      repeating-linear-gradient(90deg,
+        var(--ink-strong) 0px,
+        var(--ink-strong) 1px,
+        transparent 1px,
+        transparent 6px);
+    opacity: 0.45;
+  }
+  .ruler-ticks-major {
+    position: absolute;
+    left: 8px;
+    right: 8px;
+    top: 0;
+    height: 20px;
+    background-image:
+      repeating-linear-gradient(90deg,
+        var(--ink-strong) 0px,
+        var(--ink-strong) 1.5px,
+        transparent 1.5px,
+        transparent 30px);
+    opacity: 0.72;
+  }
+
+  /* 수직 방위 기준선 (Axis Hairline) */
+  .vertical-axis {
+    position: absolute;
+    top: 74px;
+    bottom: 78px;
+    left: 50%;
+    width: 1px;
+    background: var(--seam-hairline);
+    z-index: 3;
+  }
+
+  /* 중앙 +F 기점 매스 (Center Location Plinth) */
+  .origin-plinth {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: 78px;
+    height: 62px;
+    background: var(--ink-strong);
+    color: var(--paper);
+    border-radius: 3px;
+    z-index: 6;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    box-shadow:
+      6px 8px 0 var(--relief-side-dark),
+      12px 18px 26px var(--shadow-cast),
+      inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    border: 1px solid var(--ink-strong);
+  }
+  .origin-cross {
+    position: relative;
+    width: 18px;
+    height: 18px;
+    margin-bottom: 4px;
+  }
+  .origin-cross::before, .origin-cross::after {
+    content: "";
+    position: absolute;
+    background: var(--paper);
+  }
+  .origin-cross::before {
+    left: 8px; top: 0; width: 2.5px; height: 18px;
+  }
+  .origin-cross::after {
+    top: 8px; left: 0; width: 18px; height: 2.5px;
+  }
+  .origin-label {
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .origin-sub {
+    font-size: 9px;
+    opacity: 0.75;
+    font-family: ui-monospace, monospace;
+  }
+
+  /* ---- 시안 C 핵심: 파사드 위로 돌출된 3D 컬러 스파인 블록 (Library Relief Block) ---- */
+  .relief-block {
+    position: absolute;
+    z-index: 5;
+    background: linear-gradient(145deg, var(--paper) 0%, var(--cream) 100%);
+    border: 1px solid var(--seam-hairline);
+    border-radius: var(--r-block);
+    padding: 0;
+    text-align: left;
+    display: flex;
+    overflow: visible;
+    /* 3D 직육면체 우측·하단 입체 두께면 + 다단 그림자 */
+    box-shadow:
+      1px 1px 0 var(--surface2),
+      2px 2px 0 var(--surface2),
+      3px 3px 0 var(--surface3),
+      4px 4px 0 var(--surface3),
+      5px 6px 0 var(--relief-bottom-mid),
+      6px 8px 0 var(--relief-side-dark),
+      14px 20px 28px var(--shadow-cast),
+      inset 0 1px 0 var(--seam-highlight);
+    transition: transform 0.2s cubic-bezier(0.2, 0.8, 0.2, 1), box-shadow 0.2s ease;
+  }
+  .relief-block:hover, .relief-block.selected {
+    transform: translate(-2px, -3px);
+    box-shadow:
+      1px 1px 0 var(--surface2),
+      3px 4px 0 var(--surface3),
+      6px 8px 0 var(--ink-strong),
+      8px 10px 0 var(--ink-strong),
+      18px 26px 34px var(--shadow-deep),
+      inset 0 0 0 1.5px var(--ink-strong);
+  }
+  /* 동일 방위에 여러 도서관이 몰렸을 때(+N) 하단 이중 적층 슬래브 */
+  .relief-block.stacked::after {
+    content: "";
+    position: absolute;
+    right: -10px;
+    bottom: -11px;
+    left: 8px;
+    top: 8px;
+    background: var(--cream);
+    border: 1px solid var(--surface3);
+    border-radius: var(--r-block);
+    z-index: -1;
+    box-shadow:
+      4px 5px 0 var(--relief-side-dark),
+      12px 16px 22px var(--shadow-ambient);
+  }
+
+  /* 좌측 Arne Vodder / 마쓰야 긴자 컬러 매스 스파인 (두께감 있는 색면 기둥) */
+  .block-spine {
+    width: 16px;
+    flex: none;
+    background: var(--fill1);
+    border-right: 1px solid var(--seam-hairline);
+    position: relative;
+    box-shadow: inset 2px 0 3px rgba(255, 255, 255, 0.35), inset -2px 0 4px rgba(0, 0, 0, 0.08);
+  }
+  .block-spine[data-tone="fill2"] { background: var(--fill2); }
+  .block-spine[data-tone="fill3"] { background: var(--fill3); }
+  .block-spine[data-tone="closed"] { background: var(--pin-closed); }
+
+  /* 스파인 상단 매립형 간접조명 아치 슬릿 */
+  .spine-arch {
+    position: absolute;
+    top: 10px;
+    left: 3px;
+    right: 3px;
+    height: 22px;
+    border-radius: var(--r-arch);
+    background: var(--paper);
+    opacity: 0.88;
+    box-shadow: inset 0 2px 3px var(--shadow-ambient);
+  }
+
+  .block-body {
+    flex: 1;
+    padding: 10px 11px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    min-width: 0;
+  }
+  .block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 4px;
+  }
+  .compass-code {
+    font-family: ui-monospace, "SFMono-Regular", Menlo, monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    color: var(--ink-muted);
+    letter-spacing: 0.03em;
+  }
+  .stack-pill {
+    font-size: 10px;
+    font-weight: 700;
+    padding: 1px 6px;
+    border-radius: 3px;
+    background: var(--ink-strong);
+    color: var(--paper);
+  }
+  .block-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -0.02em;
+    margin-top: 6px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .block-meta {
+    font-size: 11px;
+    color: var(--ink-muted);
+    margin-top: 2px;
+  }
+  /* 사진 2의 모서리 랩핑 타이포그래피 바 */
+  .block-edge-band {
+    margin-top: 6px;
+    padding-top: 5px;
+    border-top: 1px solid var(--seam-hairline);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11px;
+    font-weight: 700;
+  }
+  .block-edge-band.closed {
+    color: var(--pin-closed);
+  }
+
+  /* 하단 플로팅 위치 버튼 (V7 / V10) */
+  .bottom-action-pill {
+    position: absolute;
+    left: 50%;
+    bottom: 92px;
+    transform: translateX(-50%);
+    z-index: 8;
+    background: var(--ink-strong);
+    color: var(--paper);
+    border: 0;
+    border-radius: 9999px;
+    padding: 7px 16px;
+    font-size: 12px;
+    font-weight: 700;
+    box-shadow: 0 6px 16px var(--shadow-cast);
+  }
+
+  /* VISIT-1b 홈 하단 창 피크 (Plinth Drawer) */
+  .home-bottom-drawer {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 56px;
+    height: 68px;
+    background: var(--paper);
+    border-top: 1px solid var(--seam-hairline);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -6px 20px var(--shadow-ambient);
+    z-index: 7;
+    padding: 8px 16px;
+  }
+  .drawer-grab {
+    width: 38px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--surface3);
+    margin: 0 auto 8px;
+  }
+  .drawer-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+  }
+
+  /* 하단 탭바 */
+  .bottom-tabbar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 56px;
+    background: var(--paper);
+    border-top: 1px solid var(--surface2);
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    font-size: 12px;
+    color: var(--ink-muted);
+    z-index: 9;
+  }
+  .bottom-tabbar strong {
+    color: var(--text);
+  }
+
+  /* 오버레이 1: 도서관 찾기 반쪽 창 (결정 1) */
+  .find-sheet-overlay {
+    position: absolute;
+    inset: 0;
+    background: var(--backdrop-dim);
+    z-index: 15;
+  }
+  .find-sheet-box {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    background: var(--paper);
+    border-bottom: 1px solid var(--surface3);
+    border-radius: 0 0 var(--r-card) var(--r-card);
+    padding: 14px;
+    box-shadow: 0 12px 28px var(--shadow-cast);
+    z-index: 16;
+  }
+  .find-input-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    border: 1.5px solid var(--surface3);
+    border-radius: var(--r-pill);
+    padding: 7px 12px;
+    background: var(--paper);
+  }
+  .find-result-row {
+    display: block;
+    width: 100%;
+    text-align: left;
+    border: 0;
+    border-bottom: 1px solid var(--surface2);
+    background: transparent;
+    padding: 9px 6px;
+    font-size: 13px;
+  }
+
+  /* 오버레이 2: 방문 페이지 슬라이드 전환 (VISIT-2 연결 확인용) */
+  .visit-slide-page {
+    position: absolute;
+    inset: 0;
+    bottom: 56px;
+    background: var(--cream);
+    z-index: 18;
+    padding: 18px 16px;
+    transform: translateX(100%);
+    transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .visit-slide-page.open {
+    transform: translateX(0);
+  }
+
+  /* ---- 비교 섹션 (후보 A / B / C 보존 규칙) ---- */
+  section.element { margin-top: 36px; }
+  section.element > h2 { font-size: 18px; margin: 0 0 6px; }
+  .status {
+    display: inline-block;
+    font-size: 12px;
+    padding: 2px 10px;
+    border-radius: var(--r-pill);
+    background: var(--surface2);
+    margin-left: 6px;
+    font-weight: 600;
+  }
+  .cands {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    gap: 18px;
+    margin-top: 12px;
+  }
+  .cand {
+    background: var(--paper);
+    border-radius: var(--r-card);
+    padding: 16px;
+    border: 3px solid transparent;
+  }
+  .cand.recommended { border-color: var(--fill1); }
+  .cand.chosen { border-color: var(--ink-strong); }
+  .cand h3 { margin: 0 0 10px; font-size: 15px; }
+  .badge {
+    font-size: 12px;
+    padding: 2px 8px;
+    border-radius: var(--r-pill);
+    background: var(--fill1);
+    margin-left: 6px;
+  }
+  .badge.chosen {
+    background: var(--ink-strong);
+    color: var(--paper);
+  }
+
+  /* 소형 비교용 폰 (300x520) */
+  .phone-mini {
+    position: relative;
+    width: 100%;
+    max-width: 300px;
+    height: 480px;
+    margin: 0 auto 12px;
+    border-radius: 28px;
+    border: 6px solid var(--ink-strong);
+    background: var(--panel-frosted);
+    overflow: hidden;
+    box-shadow: 0 12px 28px var(--shadow-ambient);
+  }
+  .note { font-size: 13.5px; margin: 8px 0 0; }
+  .note dt { font-weight: 700; margin-top: 6px; color: var(--ink-strong); }
+  .note dd { margin: 2px 0 0; }
+  .flow-box {
+    background: var(--cream);
+    border-radius: 12px;
+    padding: 8px 10px;
+    margin-top: 4px;
+  }
+
+  #spec, #except, #fullflow {
+    background: var(--paper);
+    border-radius: var(--r-card);
+    padding: 18px 20px;
+    margin-top: 32px;
+  }
+  #spec table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13.5px;
+    margin-top: 10px;
+  }
+  #spec th, #spec td {
+    text-align: left;
+    padding: 8px 10px;
+    border-bottom: 1px solid var(--surface2);
+    vertical-align: top;
+  }
+  #spec th { background: var(--surface2); }
+  .tblwrap { overflow-x: auto; }
+</style>
+</head>
+<body data-look="warm">
+
+<!-- SVG 질감 필터 정의 (외부 이미지 없이 프로스티드 스톤/콘크리트 입자감 생성) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <filter id="architectural-grain" x="0%" y="0%" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="0.82" numOctaves="3" stitchTiles="stitch" result="noise" />
+      <feColorMatrix type="saturate" values="0" in="noise" result="mono" />
+      <feComponentTransfer in="mono">
+        <feFuncA type="linear" slope="0.09" />
+      </feComponentTransfer>
+    </filter>
+  </defs>
+</svg>
+
+<header class="page">
+  <h1>도서관 방문 · VISIT-1 시안 — 파사드 도트 그리드 &amp; 입체 스파인 블록 홈 (시안 C 확정)</h1>
+  <div class="how">
+    <b>채택 결정 (시안 C):</b> 기존 카카오맵 도로 타일과 원형 핀 대신, <b>① 마쓰야 긴자 파사드의 반투명 유리 격자·금속 리벳 도트·중앙 <code>+</code> 크로스헤어 기점</b>과 <b>② 하라 켄야 입체 다이어그램의 수평 스케일 룰러 트랙·두께감 있는 3D 직육면체 스파인 블록</b>을 결합한 <b>시안 C</b>를 채택했습니다. 실제 도로 지도는 <b>책 검색(LIB-2)의 소장 도서관 거리·경로 확인</b>으로만 분리합니다.
+  </div>
+</header>
+
+<main>
+  <!-- ==================== 1. 시안 C 풀스케일 인터랙티브 시연 스테이지 ==================== -->
+  <section class="hero-stage" aria-label="시안 C 풀스케일 인터랙티브 프리뷰">
+    <div>
+      <div class="phone-full" id="hero-phone">
+        <!-- 프로스티드 스톤 질감 레이어 -->
+        <svg class="grain-overlay" width="100%" height="100%" aria-hidden="true">
+          <rect width="100%" height="100%" filter="url(#architectural-grain)" />
+        </svg>
+
+        <!-- 상단 검색바 (책 검색 + 도서관 찾기) -->
+        <div class="top-search-wrap" id="hero-top-bar">
+          <div class="top-search-bar">
+            <button type="button" class="search-trigger" id="btn-open-book-search">책 제목·저자를 검색</button>
+            <button type="button" class="find-trigger" id="btn-open-find-sheet">도서관 찾기</button>
+          </div>
+        </div>
+
+        <!-- 파사드 배경 보드 (4x4 유리 모듈 + 모서리 리벳 도트) -->
+        <div class="facade-board" id="hero-board">
+          <div class="facade-grid" id="hero-grid"></div>
+          <div class="vertical-axis"></div>
+
+          <!-- 중앙 수평 스케일 룰러 트랙 -->
+          <div class="ruler-track">
+            <div class="ruler-ticks"></div>
+            <div class="ruler-ticks-major"></div>
+            <span>W 1.5km</span>
+            <span>0.5km</span>
+            <span>0.5km</span>
+            <span>E 1.5km</span>
+          </div>
+
+          <!-- 중앙 + 기점 매스 -->
+          <div class="origin-plinth" id="hero-origin">
+            <div class="origin-cross"></div>
+            <span class="origin-label" id="origin-title">현위치</span>
+            <span class="origin-sub" id="origin-sub">북촌 · 3KM</span>
+          </div>
+
+          <!-- 동적으로 렌더링되는 3D 돌출 도서관 블록 컨테이너 -->
+          <div id="hero-blocks-layer"></div>
+
+          <!-- 하단 플로팅 액션 버튼 (위치 허용하기 / 현재 위치로) -->
+          <button type="button" class="bottom-action-pill" id="hero-float-btn" hidden>현재 위치로</button>
+        </div>
+
+        <!-- VISIT-1b 홈 하단 창 피크 -->
+        <div class="home-bottom-drawer">
+          <div class="drawer-grab"></div>
+          <div class="drawer-row">
+            <strong>이 동네 인기 도서 · 자주 가는 도서관 소식</strong>
+            <span style="color:var(--ink-muted)">위로 올리기 ↑</span>
+          </div>
+        </div>
+
+        <!-- 도서관 찾기 반쪽 창 (결정 1) -->
+        <div id="hero-find-Modal" hidden>
+          <div class="find-sheet-overlay" id="btn-close-find-backdrop"></div>
+          <div class="find-sheet-box">
+            <div class="find-input-row">
+              <button type="button" id="btn-close-find-x" style="border:0;background:none;font-size:18px;font-weight:700">‹</button>
+              <span style="flex:1;font-size:14px">종로·북촌▏</span>
+            </div>
+            <div style="margin-top:8px">
+              <button type="button" class="find-result-row" data-pick-region="서울 종로구"><b>서울 종로구</b> <small style="color:var(--ink-muted)">· 지역 기준 이동</small></button>
+              <button type="button" class="find-result-row" data-pick-lib="NW"><b>정독도서관</b> <small style="color:var(--ink-muted)">· 서울 종로구 북촌로5길 48</small></button>
+              <button type="button" class="find-result-row" data-pick-lib="NE"><b>삼청도서관</b> <small style="color:var(--ink-muted)">· 서울 종로구 삼청로 107</small></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 블록 클릭 시 슬라이드 진입하는 방문 페이지 프리뷰 (VISIT-2) -->
+        <div class="visit-slide-page" id="hero-visit-page">
+          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px">
+            <button type="button" id="btn-visit-back" style="border:0;background:none;font-size:24px;font-weight:800;padding:0">‹</button>
+            <span style="font-size:18px;font-weight:700">⋯</span>
+          </div>
+          <div id="visit-page-title" style="font-size:22px;font-weight:700;margin-bottom:4px">정독도서관</div>
+          <div id="visit-page-sub" style="font-size:13px;color:var(--ink-muted);margin-bottom:18px">420m · 오늘 09:00~22:00</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+            <div style="height:160px;background:var(--fill1);border-radius:var(--r-card);padding:14px;display:flex;align-items:flex-end;font-weight:700;font-size:14px">“북촌 창가 자리에서 읽은 문장들”</div>
+            <div style="height:190px;background:var(--fill3);border-radius:var(--r-card);padding:14px;display:flex;align-items:flex-end;font-weight:700;font-size:14px">“가을 오후의 정독도서관 벤치”</div>
+          </div>
+          <div style="position:absolute;left:50%;bottom:24px;transform:translateX(-50%);background:var(--paper);padding:8px 16px;border-radius:var(--r-card);box-shadow:0 4px 14px var(--shadow-cast);font-size:12px;font-weight:700;white-space:nowrap" id="visit-ment-toast">
+            처음으로 정독도서관에 방문했어요!
+          </div>
+        </div>
+
+        <!-- 책 검색(LIB-1 -> LIB-2 소장 도서관 지도·경로 확인) 슬라이드 프리뷰 -->
+        <div class="visit-slide-page" id="hero-book-page">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:12px">
+            <button type="button" id="btn-book-back" style="border:0;background:none;font-size:24px;font-weight:800;padding:0">‹</button>
+            <span style="font-size:15px;font-weight:700">책 검색 · 소장 도서관 위치·경로 (LIB-2)</span>
+          </div>
+          <div style="background:var(--paper);border-radius:var(--r-card);padding:12px;margin-bottom:10px;border:1px solid var(--surface3)">
+            <div style="display:flex;justify-content:space-between;align-items:center">
+              <strong style="font-size:14px">정독도서관 (북서 420m)</strong>
+              <span style="background:var(--fill3);padding:2px 8px;border-radius:9999px;font-size:11px;font-weight:700">어제 기준 · 대출 가능</span>
+            </div>
+            <div style="font-size:12px;color:var(--ink-muted);margin-top:4px">서울 종로구 북촌로5길 48 · 오늘 09:00~22:00</div>
+          </div>
+          <div style="height:220px;background:var(--bg);border-radius:var(--r-card);border:1px solid var(--surface3);padding:10px;position:relative;overflow:hidden">
+            <div style="font-size:11px;color:var(--ink-muted)">실제 지도 화면 (APP-0-P3 KakaoMap 이관)</div>
+            <svg viewBox="0 0 300 170" width="100%" height="170">
+              <line x1="10" y1="135" x2="280" y2="35" stroke="var(--surface2)" stroke-width="8" />
+              <line x1="90" y1="10" x2="210" y2="160" stroke="var(--surface2)" stroke-width="5" />
+              <path d="M 75 125 Q 140 70 210 48" fill="none" stroke="var(--ink-strong)" stroke-width="2.5" stroke-dasharray="4 4" />
+              <circle cx="75" cy="125" r="7" fill="var(--ink-strong)" stroke="var(--paper)" stroke-width="2" />
+              <text x="75" y="145" text-anchor="middle" font-size="11" fill="var(--text)">현위치</text>
+              <circle cx="210" cy="48" r="9" fill="var(--fill1)" stroke="var(--ink-strong)" stroke-width="2.5" />
+              <text x="210" y="30" text-anchor="middle" font-size="11" font-weight="700" fill="var(--text)">정독도서관 (420m)</text>
+            </svg>
+          </div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px">
+            <span style="background:var(--ink-strong);color:var(--paper);padding:10px;border-radius:9999px;text-align:center;font-size:12px;font-weight:700">카카오맵 길찾기 ↗</span>
+            <span style="background:var(--surface2);color:var(--text);padding:10px;border-radius:9999px;text-align:center;font-size:12px;font-weight:700">실시간 확인 ↗</span>
+          </div>
+        </div>
+
+        <!-- 하단 탭바 -->
+        <div class="bottom-tabbar">
+          <strong>홈</strong>
+          <span>대출·반납</span>
+          <span>내 정보</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 우측 컨트롤 & 형태·질감 설계 명세 패널 -->
+    <div>
+      <h2 style="font-size:18px;margin:0 0 8px">시안 C 형태·질감 인터랙티브 점검</h2>
+      <p style="font-size:14px;color:var(--ink-muted);margin:0 0 14px">
+        왼쪽 휴대폰 화면의 도서관 블록을 직접 눌러 방문 페이지 전환과 <code>+N곳</code> 중첩 전환을 확인해 보세요.
+      </p>
+
+      <div style="margin-bottom:14px">
+        <div style="font-size:12.5px;font-weight:700;color:var(--ink-muted);margin-bottom:6px">1. 주변 도서관 분포·권한 상태 바꿔 보기</div>
+        <div class="toolbar-group" id="density-controls">
+          <button type="button" class="pill-btn" aria-pressed="true" data-density="quad">기본 4방위 (6곳 · +N 중첩)</button>
+          <button type="button" class="pill-btn" aria-pressed="false" data-density="dual">도서관 2곳 (좌·우 배치)</button>
+          <button type="button" class="pill-btn" aria-pressed="false" data-density="single">도서관 1곳 (단독 배치)</button>
+          <button type="button" class="pill-btn" aria-pressed="false" data-density="denied">위치 거부 (임시 시작점)</button>
+        </div>
+      </div>
+
+      <div style="margin-bottom:14px">
+        <div style="font-size:12.5px;font-weight:700;color:var(--ink-muted);margin-bottom:6px">2. 룩 프리셋 토큰 4종 바꿔 보기 (디자인_기준.md §2)</div>
+        <div class="toolbar-group" id="look-controls">
+          <button type="button" class="pill-btn" aria-pressed="true" data-look-btn="warm">warm (M1 기본)</button>
+          <button type="button" class="pill-btn" aria-pressed="false" data-look-btn="modern">modern (직각)</button>
+          <button type="button" class="pill-btn" aria-pressed="false" data-look-btn="toffee">toffee</button>
+          <button type="button" class="pill-btn" aria-pressed="false" data-look-btn="oxford">oxford</button>
+        </div>
+      </div>
+
+      <div style="background:var(--cream);border-radius:var(--r-card);padding:16px;margin-top:16px">
+        <h3 style="font-size:15px;margin:0 0 8px">시안 C에서 고정한 4가지 핵심 조형·질감 규칙</h3>
+        <dl class="note" style="margin:0">
+          <dt>① 프로스티드 유리 모듈 격자 + 4점 금속 리벳 도트</dt>
+          <dd>마쓰야 긴자 외벽처럼 배경을 <code>1px</code> 미세 줄눈(<code>--seam-hairline</code>)과 안쪽 하이라이트(<code>--seam-highlight</code>)로 구획하고, 각 모듈 모서리에 입체 광택이 있는 <code>4px</code> 원형 리벳 도트를 배치해 도서관이 없는 빈 방위조차 건축적 여백으로 완성했습니다.</dd>
+          <dt>② 수평 스케일 룰러 축 (Scale Ruler Plinth) + 중앙 <code>+</code> 기점</dt>
+          <dd>하라 켄야 입체 다이어그램의 정밀 눈금 자(<code>W 1.5km ── + ── E 1.5km</code>)가 화면 중심축을 가로지르며, 정중앙에는 <code>--ink-strong</code> 매스 위에 음각된 <code>+</code> 크로스헤어 기점이 자리 잡습니다.</dd>
+          <dt>③ 3D 돌출 매스 + Arne Vodder 컬러 스파인(책등) 기둥</dt>
+          <dd>각 도서관 블록은 다단 입체 두께면(우측·하단 6겹 릴리프 레이어 + 방향성 낙하 그림자)으로 파사드 위로 돌출되며, 블록 좌측에는 <code>16px</code> 두께의 컬러 스파인(<code>--fill1~3</code>, 휴관 시 <code>--pin-closed</code>)과 아치형 간접조명 슬릿(<code>--r-arch</code>)이 맞물립니다.</dd>
+          <dt>④ 동일 방위 다중 도서관(<code>+N곳</code>) 적층 슬래브</dt>
+          <dd>같은 방향에 도서관이 2곳 이상 몰리면 블록 뒤쪽에 하단 이중 적층 슬래브(<code>.stacked::after</code>)가 겹쳐 보이고, 우상단 <code>+N</code> 태그를 누르면 같은 방위의 다음 도서관으로 블록 내용이 즉시 전환됩니다.</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <!-- ==================== 2. 후보 A · B · C 비교 섹션 (후보 보존 규칙 준수) ==================== -->
+  <section class="element" id="el-home-form" data-chosen="C">
+    <h2>중심 요소 · 홈 화면 주변 도서관 조형 방식 비교 <span class="status">확인 (후보 C 채택)</span></h2>
+    <p style="font-size:14px;margin:4px 0 12px">
+      와이어프레임의 단순 2×2 카드 나열을 배제하고, 마쓰야 긴자 파사드(사진 1)와 하라 켄야 입체 블록 모형(사진 2)에서 도출한 세 가지 후보입니다. <b>후보 C</b>가 최종 채택되었습니다.
+    </p>
+
+    <div class="cands">
+      <!-- 후보 A -->
+      <article class="cand" data-id="A">
+        <h3>후보 A · 매립형 쇼윈도 개구부 파사드</h3>
+        <div class="phone-mini">
+          <svg viewBox="0 0 300 480" width="100%" height="100%">
+            <rect width="300" height="480" fill="var(--bg)" />
+            <line x1="100" y1="50" x2="100" y2="430" stroke="var(--surface3)" stroke-width="1" />
+            <line x1="200" y1="50" x2="200" y2="430" stroke="var(--surface3)" stroke-width="1" />
+            <line x1="0" y1="160" x2="300" y2="160" stroke="var(--surface3)" stroke-width="1" />
+            <line x1="0" y1="290" x2="300" y2="290" stroke="var(--surface3)" stroke-width="1" />
+            <!-- 매립형 쇼윈도 3곳 -->
+            <rect x="14" y="64" width="72" height="82" fill="var(--fill1)" stroke="var(--ink-strong)" stroke-width="1" />
+            <rect x="24" y="74" width="52" height="62" fill="var(--paper)" />
+            <text x="50" y="102" text-anchor="middle" font-size="10" fill="var(--text)">정독 420m</text>
+
+            <rect x="214" y="64" width="72" height="190" fill="var(--fill2)" stroke="var(--ink-strong)" stroke-width="1" />
+            <rect x="224" y="74" width="52" height="170" fill="var(--paper)" />
+            <text x="250" y="155" text-anchor="middle" font-size="10" fill="var(--text)">삼청 850m</text>
+
+            <rect x="14" y="304" width="72" height="110" fill="var(--fill3)" stroke="var(--ink-strong)" stroke-width="1" />
+            <rect x="24" y="314" width="52" height="90" fill="var(--paper)" />
+            <text x="50" y="360" text-anchor="middle" font-size="10" fill="var(--text)">종로 1.3km</text>
+
+            <!-- 중앙 + -->
+            <line x1="150" y1="212" x2="150" y2="238" stroke="var(--ink-strong)" stroke-width="3.5" />
+            <line x1="137" y1="225" x2="163" y2="225" stroke="var(--ink-strong)" stroke-width="3.5" />
+          </svg>
+        </div>
+        <dl class="note">
+          <dt>조형 특징</dt><dd>유리 파사드 벽면 안쪽으로 사선 내벽 쇼윈도가 깊이 파여 들어간 형태(사진 1 중심).</dd>
+          <dt>얻는 것 / 포기하는 것</dt><dd>벽면의 평면 질서는 깔끔하나, 사진 2 특유의 손으로 만져질 듯한 블록 매스감과 눈금 자의 조형미가 약함.</dd>
+        </dl>
+      </article>
+
+      <!-- 후보 B -->
+      <article class="cand" data-id="B">
+        <h3>후보 B · 3D 입체 프리즘 &amp; 하단 눈금 자</h3>
+        <div class="phone-mini">
+          <svg viewBox="0 0 300 480" width="100%" height="100%">
+            <rect width="300" height="480" fill="var(--cream)" />
+            <!-- 입체 프리즘 블록 -->
+            <polygon points="30,145 120,145 130,155 40,155" fill="var(--fill1)" />
+            <polygon points="120,75 130,85 130,155 120,145" fill="var(--surface3)" />
+            <rect x="30" y="75" width="90" height="70" fill="var(--paper)" stroke="var(--ink-strong)" stroke-width="1" />
+            <text x="40" y="115" font-size="11" fill="var(--text)">정독도서관</text>
+
+            <polygon points="170,175 265,175 275,185 180,185" fill="var(--fill2)" />
+            <polygon points="265,85 275,95 275,185 265,175" fill="var(--surface3)" />
+            <rect x="170" y="85" width="95" height="90" fill="var(--paper)" stroke="var(--ink-strong)" stroke-width="1" />
+            <text x="180" y="135" font-size="11" fill="var(--text)">삼청도서관</text>
+
+            <rect x="132" y="215" width="36" height="30" fill="var(--ink-strong)" />
+            <text x="150" y="234" text-anchor="middle" font-size="11" fill="var(--paper)">+</text>
+
+            <!-- 하단 눈금 자 -->
+            <rect x="16" y="410" width="268" height="24" fill="var(--surface2)" />
+            <text x="26" y="426" font-size="10" fill="var(--text)">0m ─── 1.0km ─── 2.0km ─── 3.0km</text>
+          </svg>
+        </div>
+        <dl class="note">
+          <dt>조형 특징</dt><dd>매트 보드 위에 직육면체 프리즘이 솟아오르고 하단에 눈금 자를 배치(사진 2 상단 중심).</dd>
+          <dt>얻는 것 / 포기하는 것</dt><dd>입체 매스감은 좋으나, 사진 1의 프로스티드 유리 격자·리벳 디테일이 빠져 배경 밀도가 다소 허전함.</dd>
+        </dl>
+      </article>
+
+      <!-- 후보 C (채택) -->
+      <article class="cand chosen" data-id="C">
+        <h3>후보 C · 파사드 도트 그리드 + 룰러 축 + 컬러 스파인 블록 <span class="badge chosen">채택</span></h3>
+        <div class="phone-mini">
+          <svg viewBox="0 0 300 480" width="100%" height="100%">
+            <rect width="300" height="480" fill="var(--bg)" />
+            <line x1="75" y1="50" x2="75" y2="430" stroke="var(--surface3)" stroke-width="1" />
+            <line x1="150" y1="50" x2="150" y2="430" stroke="var(--surface3)" stroke-width="1" />
+            <line x1="225" y1="50" x2="225" y2="430" stroke="var(--surface3)" stroke-width="1" />
+            <line x1="0" y1="145" x2="300" y2="145" stroke="var(--surface3)" stroke-width="1" />
+            <line x1="0" y1="335" x2="300" y2="335" stroke="var(--surface3)" stroke-width="1" />
+            <!-- 중앙 수평 룰러 트랙 -->
+            <rect x="12" y="226" width="276" height="28" fill="var(--cream)" stroke="var(--surface3)" stroke-width="1" />
+            <rect x="122" y="218" width="56" height="44" fill="var(--ink-strong)" />
+            <text x="150" y="244" text-anchor="middle" font-size="11" fill="var(--paper)">+ 현위치</text>
+            <!-- 스파인 돌출 블록 -->
+            <rect x="24" y="82" width="110" height="84" fill="var(--surface3)" />
+            <rect x="18" y="76" width="12" height="84" fill="var(--fill1)" />
+            <rect x="30" y="76" width="98" height="84" fill="var(--paper)" stroke="var(--ink-strong)" stroke-width="1.5" />
+            <text x="38" y="102" font-size="10" fill="var(--ink-muted)">NW 315°</text>
+            <text x="38" y="126" font-size="12" font-weight="700" fill="var(--text)">정독도서관</text>
+            <text x="38" y="146" font-size="10" fill="var(--ink-muted)">420m · 영업중</text>
+
+            <rect x="172" y="96" width="110" height="94" fill="var(--surface3)" />
+            <rect x="166" y="90" width="12" height="94" fill="var(--fill2)" />
+            <rect x="178" y="90" width="98" height="94" fill="var(--paper)" stroke="var(--surface3)" stroke-width="1" />
+            <text x="186" y="116" font-size="10" fill="var(--ink-muted)">NE 042° · +2</text>
+            <text x="186" y="142" font-size="12" font-weight="700" fill="var(--text)">삼청도서관</text>
+            <text x="186" y="164" font-size="10" fill="var(--ink-muted)">850m · 영업중</text>
+
+            <rect x="172" y="292" width="110" height="88" fill="var(--surface3)" />
+            <rect x="166" y="286" width="12" height="88" fill="var(--fill3)" />
+            <rect x="178" y="286" width="98" height="88" fill="var(--paper)" stroke="var(--surface3)" stroke-width="1" />
+            <text x="186" y="312" font-size="10" fill="var(--ink-muted)">SE 148°</text>
+            <text x="186" y="336" font-size="12" font-weight="700" fill="var(--text)">남산도서관</text>
+            <text x="186" y="356" font-size="10" fill="var(--ink-muted)">2.4km · 영업중</text>
+          </svg>
+        </div>
+        <dl class="note">
+          <dt>조형 특징 (채택 이유)</dt>
+          <dd>사진 1의 <b>프로스티드 유리 격자 + 금속 리벳 도트</b>와 사진 2의 <b>정밀 눈금 자 트랙 + 3D 돌출 직육면체 블록(좌측 컬러 스파인 기둥)</b>을 하나로 결합하여, 형태와 질감 모두 가장 밀도 높게 살아납니다.</dd>
+          <dt>누르면 이렇게 이어져요</dt>
+          <dd class="flow-box">도서관 블록 본문 터치 → 0.3초 슬라이드로 해당 도서관 방문 페이지(<code>/libraries/[libraryId]?distanceM=...</code>) 진입 / 우상단 <code>+N</code> 배지 터치 → 같은 방위의 다음 도서관으로 블록 전환</dd>
+        </dl>
+      </article>
+    </div>
+  </section>
+
+  <!-- ==================== 3. 명세 요약 테이블 ==================== -->
+  <section id="spec">
+    <h2>명세 기록 (VISIT-1 조형 홈 전환 &amp; LIB-2 지도 분리)</h2>
+    <div class="tblwrap">
+      <table>
+        <thead>
+          <tr>
+            <th>요소</th>
+            <th>상태</th>
+            <th>채택안 / 탈락안</th>
+            <th>조형·질감 및 동작 값</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>홈 화면 공간 구조</td>
+            <td>확인 (채택)</td>
+            <td><b>채택 C: 파사드 도트 그리드 + 수평 스케일 룰러 축 + 3D 컬러 스파인 블록</b><br>탈락 A(매립형 쇼윈도만), B(눈금 자 보드만), 구 버전(카카오맵 핀)</td>
+            <td>배경 <code>--panel-frosted</code> + 4×4 <code>1px</code> 줄눈(<code>--seam-hairline</code>) + 모서리 <code>4px</code> 금속 리벳 도트 + 미세 스톤 그레인. 중앙에 수평 스케일 룰러 트랙(<code>W 1.5km ── + ── E 1.5km</code>)과 <code>--ink-strong</code> 기점 배치</td>
+          </tr>
+          <tr>
+            <td>도서관 3D 블록 &amp; 컬러 스파인</td>
+            <td>확인 (채택)</td>
+            <td>좌측 <code>16px</code> 컬러 스파인(<code>--fill1~3</code>, 휴관 <code>--pin-closed</code>) + 아치 슬릿(<code>--r-arch</code>) + 우·하단 6겹 입체 두께면</td>
+            <td>블록 상단에 방위각 코드(<code>NW 315°</code>), 본문에 도서관 이름·동 이름, 하단 경계선 아래 거리·운영시간(휴관 시 굵은 <code>오늘 휴관</code>) 표시</td>
+          </tr>
+          <tr>
+            <td>동일 방위 밀집 처리 (<code>+N곳</code>)</td>
+            <td>확인</td>
+            <td>사분면별 최단거리 1곳 대표 노출 + <code>+N</code> 적층 슬래브 전환</td>
+            <td>같은 방위에 2곳 이상일 때 블록 우하단에 이중 적층 슬래브(<code>.stacked::after</code>) 표시, 우상단 <code>+N</code> 배지 터치 시 해당 방위 내 차순위 도서관으로 순환 전환</td>
+          </tr>
+          <tr>
+            <td>도서관 1~2곳 및 위치 거부 폴백</td>
+            <td>확인</td>
+            <td>도서관 2곳: 좌(W)·우(E) 대칭 배치 / 1곳: 상단 와이드 블록 / 빈 방위: 프로스티드 유리 여백 유지</td>
+            <td>위치 거부 시 <code>DEFAULT_START</code>(서울 중구) 또는 기본 도서관 좌표를 중앙 <code>+</code> 기점으로 사용, 하단 중앙 <code>위치 허용하기</code> 필 버튼 표시. 지도 타일 실패 에러(<code>V8</code>)는 원천 소멸</td>
+          </tr>
+          <tr>
+            <td>실제 지도(<code>KakaoMap</code>)의 역할 이관</td>
+            <td>확인</td>
+            <td>홈에서 제거 → <b>책 검색 상세(<code>LIB-2</code>)의 소장 도서관 거리·경로 확인</b> 전용으로 이관</td>
+            <td>기구현된 <code>APP-0-P3</code>(<code>KakaoMap.tsx</code>)를 <code>BookDetailScreen.tsx</code> 소장 도서관 카드에 연결하고, 길찾기는 <code>openExternalUrl</code>로 외부 지도 앱 연동</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+  // 4x4 프로스티드 유리 모듈 + 모서리 4점 금속 리벳 도트 생성
+  const heroGrid = document.getElementById('hero-grid');
+  for (let i = 0; i < 16; i++) {
+    const bay = document.createElement('div');
+    bay.className = 'facade-bay';
+    bay.innerHTML = '<span class="rivet tl"></span><span class="rivet tr"></span><span class="rivet bl"></span><span class="rivet br"></span>';
+    heroGrid.appendChild(bay);
+  }
+
+  // 방위별 도서관 데이터 (동일 방위 다중 도서관 순환 지원)
+  const SLOT_DATA = {
+    quad: [
+      {
+        slot: 'NW', style: 'left: 24px; top: 92px; width: 158px;',
+        items: [
+          { name: '정독도서관', code: 'NW 315°', area: '북촌·화동', dist: '420m', hours: '09:00~22:00', tone: 'fill1', closed: false }
+        ]
+      },
+      {
+        slot: 'NE', style: 'right: 24px; top: 84px; width: 162px;',
+        items: [
+          { name: '삼청도서관', code: 'NE 042°', area: '삼청동', dist: '850m', hours: '09:00~18:00', tone: 'fill2', closed: false },
+          { name: '가회작은도서관', code: 'NE 055°', area: '가회동', dist: '1.1km', hours: '10:00~19:00', tone: 'fill1', closed: false },
+          { name: '성북정보도서관', code: 'NE 068°', area: '성북동', dist: '1.9km', hours: '09:00~20:00', tone: 'fill3', closed: false }
+        ]
+      },
+      {
+        slot: 'SW', style: 'left: 24px; top: 386px; width: 158px;',
+        items: [
+          { name: '종로도서관', code: 'SW 230°', area: '사직동', dist: '1.3km', hours: '오늘 휴관', tone: 'closed', closed: true }
+        ]
+      },
+      {
+        slot: 'SE', style: 'right: 24px; top: 396px; width: 162px;',
+        items: [
+          { name: '남산도서관', code: 'SE 148°', area: '후암동', dist: '2.4km', hours: '09:00~20:00', tone: 'fill3', closed: false },
+          { name: '청파도서관', code: 'SE 162°', area: '청파동', dist: '2.8km', hours: '09:00~18:00', tone: 'fill2', closed: false }
+        ]
+      }
+    ],
+    dual: [
+      {
+        slot: 'W', style: 'left: 24px; top: 148px; width: 156px; height: 220px;',
+        items: [
+          { name: '종로도서관', code: 'W 260°', area: '사직동', dist: '1.3km', hours: '09:00~18:00', tone: 'fill2', closed: false }
+        ]
+      },
+      {
+        slot: 'E', style: 'right: 24px; top: 148px; width: 156px; height: 220px;',
+        items: [
+          { name: '정독도서관', code: 'E 048°', area: '북촌·화동', dist: '420m', hours: '09:00~22:00', tone: 'fill1', closed: false }
+        ]
+      }
+    ],
+    single: [
+      {
+        slot: 'MAIN', style: 'left: 36px; right: 36px; top: 112px;',
+        items: [
+          { name: '정독도서관', code: 'NW 315°', area: '서울 종로구 화동', dist: '420m', hours: '오늘 09:00~22:00', tone: 'fill1', closed: false }
+        ]
+      }
+    ],
+    denied: [
+      {
+        slot: 'NW', style: 'left: 24px; top: 96px; width: 158px;',
+        items: [
+          { name: '충무아트도서관', code: 'NE 064°', area: '중구 흥인동', dist: '기준 1.1km', hours: '09:00~18:00', tone: 'fill2', closed: false }
+        ]
+      },
+      {
+        slot: 'SW', style: 'right: 24px; top: 392px; width: 162px;',
+        items: [
+          { name: '남산도서관', code: 'SW 218°', area: '용산구 소월로', dist: '기준 1.4km', hours: '09:00~20:00', tone: 'fill1', closed: false }
+        ]
+      }
+    ]
+  };
+
+  let currentDensity = 'quad';
+  let slotIndices = { NW: 0, NE: 0, SW: 0, SE: 0, W: 0, E: 0, MAIN: 0 };
+  let selectedSlotKey = 'NW';
+
+  const blocksLayer = document.getElementById('hero-blocks-layer');
+  const originTitle = document.getElementById('origin-title');
+  const originSub = document.getElementById('origin-sub');
+  const floatBtn = document.getElementById('hero-float-btn');
+  const visitPage = document.getElementById('hero-visit-page');
+  const visitTitle = document.getElementById('visit-page-title');
+  const visitSub = document.getElementById('visit-page-sub');
+  const visitToast = document.getElementById('visit-ment-toast');
+  const findModal = document.getElementById('hero-find-Modal');
+
+  function renderHeroBlocks() {
+    const groups = SLOT_DATA[currentDensity] || SLOT_DATA.quad;
+    if (currentDensity === 'denied') {
+      originTitle.textContent = '서울 중구';
+      originSub.textContent = '임시 시작점';
+      floatBtn.hidden = false;
+      floatBtn.textContent = '위치 허용하기';
+    } else {
+      originTitle.textContent = '현위치';
+      originSub.textContent = '북촌 · 3KM';
+      floatBtn.hidden = true;
+    }
+
+    blocksLayer.innerHTML = groups.map(g => {
+      const idx = (slotIndices[g.slot] || 0) % g.items.length;
+      const item = g.items[idx];
+      const count = g.items.length;
+      const isSelected = selectedSlotKey === g.slot;
+      return `
+        <div class="relief-block ${count > 1 ? 'stacked' : ''} ${isSelected ? 'selected' : ''}"
+             style="${g.style}"
+             data-slot-key="${g.slot}"
+             role="button"
+             tabindex="0"
+             aria-label="${item.name} ${item.dist}">
+          <div class="block-spine" data-tone="${item.tone}">
+            <div class="spine-arch"></div>
+          </div>
+          <div class="block-body">
+            <div class="block-head">
+              <span class="compass-code">${item.code}</span>
+              ${count > 1 ? `<button type="button" class="stack-pill" data-cycle-slot="${g.slot}" title="같은 방향의 다음 도서관 보기">+${count - 1}곳 전환 ↻</button>` : ''}
+            </div>
+            <div>
+              <div class="block-title">${item.name}</div>
+              <div class="block-meta">${item.area}</div>
+            </div>
+            <div class="block-edge-band ${item.closed ? 'closed' : ''}">
+              <span>${item.dist}</span>
+              <span>${item.hours}</span>
+            </div>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    // +N 전환 버튼 이벤트
+    blocksLayer.querySelectorAll('[data-cycle-slot]').forEach(btn => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const key = btn.getAttribute('data-cycle-slot');
+        slotIndices[key] = (slotIndices[key] || 0) + 1;
+        selectedSlotKey = key;
+        renderHeroBlocks();
+      });
+    });
+
+    // 블록 본문 클릭 -> 방문 페이지 슬라이드 진입
+    blocksLayer.querySelectorAll('.relief-block').forEach(block => {
+      block.addEventListener('click', () => {
+        const key = block.getAttribute('data-slot-key');
+        selectedSlotKey = key;
+        const grp = groups.find(x => x.slot === key);
+        if (!grp) return;
+        const item = grp.items[(slotIndices[key] || 0) % grp.items.length];
+        visitTitle.textContent = item.name;
+        visitSub.textContent = `${item.dist} · ${item.hours}`;
+        visitToast.textContent = `처음으로 ${item.name}에 방문했어요!`;
+        visitPage.classList.add('open');
+      });
+    });
+  }
+
+  document.getElementById('btn-visit-back').addEventListener('click', () => {
+    visitPage.classList.remove('open');
+  });
+  const bookPage = document.getElementById('hero-book-page');
+  document.getElementById('btn-open-book-search').addEventListener('click', () => {
+    bookPage.classList.add('open');
+  });
+  document.getElementById('btn-book-back').addEventListener('click', () => {
+    bookPage.classList.remove('open');
+  });
+
+
+  document.getElementById('btn-open-find-sheet').addEventListener('click', () => {
+    findModal.hidden = false;
+  });
+  document.getElementById('btn-close-find-backdrop').addEventListener('click', () => {
+    findModal.hidden = true;
+  });
+  document.getElementById('btn-close-find-x').addEventListener('click', () => {
+    findModal.hidden = true;
+  });
+
+  document.querySelectorAll('[data-pick-region]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      findModal.hidden = true;
+      originTitle.textContent = btn.getAttribute('data-pick-region');
+      originSub.textContent = '이동한 지역';
+      floatBtn.hidden = false;
+      floatBtn.textContent = '현재 위치로';
+    });
+  });
+
+  document.querySelectorAll('[data-pick-lib]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      findModal.hidden = true;
+      selectedSlotKey = btn.getAttribute('data-pick-lib');
+      renderHeroBlocks();
+      floatBtn.hidden = false;
+      floatBtn.textContent = '현재 위치로';
+    });
+  });
+
+  floatBtn.addEventListener('click', () => {
+    currentDensity = 'quad';
+    document.querySelectorAll('#density-controls .pill-btn').forEach(b => {
+      b.setAttribute('aria-pressed', String(b.getAttribute('data-density') === 'quad'));
+    });
+    renderHeroBlocks();
+  });
+
+  document.querySelectorAll('#density-controls .pill-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#density-controls .pill-btn').forEach(b => b.setAttribute('aria-pressed', 'false'));
+      btn.setAttribute('aria-pressed', 'true');
+      currentDensity = btn.getAttribute('data-density');
+      visitPage.classList.remove('open');
+      renderHeroBlocks();
+    });
+  });
+
+  document.querySelectorAll('#look-controls .pill-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#look-controls .pill-btn').forEach(b => b.setAttribute('aria-pressed', 'false'));
+      btn.setAttribute('aria-pressed', 'true');
+      document.body.setAttribute('data-look', btn.getAttribute('data-look-btn'));
+    });
+  });
+
+  renderHeroBlocks();
+</script>
+</body>
+</html>
