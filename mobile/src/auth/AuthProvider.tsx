@@ -7,15 +7,9 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { abortInFlightRequests, apiFetch, onAccountWithdrawn, rawRegisterSession } from "./apiFetch";
-import {
-  SignInResult,
-  startAppleSignIn,
-  startGoogleSignIn,
-  watchAppForeground,
-} from "./platform";
-import { supabase } from "./supabase";
-
+import { abortInFlightRequests, apiFetch, onAccountWithdrawn, rawRegisterSession, revokeSession } from "./apiFetch";
+import { SignInResult, startGoogleSignIn, webReturn } from "./platform";
+import { accessToken, logout, removeLegacySession, watchSession } from "./session";
 export type AuthStatus = "loading" | "signedOut" | "signedIn";
 
 export interface AuthContextValue {
@@ -61,7 +55,7 @@ async function runSignOutCleanups(): Promise<void> {
   );
   for (const result of results) {
     // C6 #16: 하나가 실패해도 나머지는 돌고, 실패는 숨기지 않고 남긴다
-    if (result.status === "rejected") console.warn("[signOut cleanup]", result.reason);
+    if (result.status === "rejected") console.warn("[signOut cleanup]");
   }
 }
 
@@ -105,16 +99,6 @@ export function AuthProvider({
   const clearSignInError = useCallback(() => setSignInError(null), []);
   const mountedRef = useRef(true);
   const generationRef = useRef(0);
-  const statusRef = useRef<AuthStatus>("loading");
-  const userIdRef = useRef<string | null>(null);
-  // 제공자 로그인(signInWithGoogle/Apple)이 진행 중인 동안 true.
-  const providerSignInRef = useRef(false);
-
-  useEffect(() => {
-    statusRef.current = status;
-    userIdRef.current = userId;
-  }, [status, userId]);
-
   const syncWithServer = useCallback(
     async (
       accessToken: string | null | undefined,
@@ -150,19 +134,18 @@ export function AuthProvider({
           }
         }
         const errorCode = await parseErrorCode(res);
-        const errorMessage = await parseErrorMessage(res);
         if (!mountedRef.current || generationRef.current !== gen) {
           return { ok: false, reason: "cancelled" };
         }
         setUserId(null);
         setStatus("signedOut");
         if (errorCode === "ACCOUNT_WITHDRAWN") {
-          const withdrawnMessage = errorMessage ?? "탈퇴한 계정이에요.";
+          const withdrawnMessage = "탈퇴한 계정이에요.";
           setSignInError(withdrawnMessage);
           try {
-            await supabase.auth.signOut({ scope: "local" });
-          } catch (error) {
-            console.warn("[signOut withdrawn]", error);
+            await logout(revokeSession);
+          } catch {
+            console.warn("[signOut withdrawn]");
           }
           return {
             ok: false,
@@ -173,7 +156,7 @@ export function AuthProvider({
         return {
           ok: false,
           reason: "failed",
-          errorMessage,
+          errorMessage: "로그인하지 못했어요. 다시 시도해 주세요.",
         };
       } catch {
         if (mountedRef.current && generationRef.current === gen) {
@@ -192,117 +175,55 @@ export function AuthProvider({
 
   useEffect(() => {
     mountedRef.current = true;
-    const initialGen = ++generationRef.current;
-
-    void (async () => {
+    const restore = async (initial: boolean) => {
+      const gen = ++generationRef.current;
       try {
-        const { data } = await supabase.auth.getSession();
-        if (!mountedRef.current || generationRef.current !== initialGen) return;
-        const token = data.session?.access_token;
-        if (!token) {
-          setUserId(null);
-          setStatus("signedOut");
-          return;
-        }
-        await syncWithServer(token, initialGen);
-      } catch {
-        if (mountedRef.current && generationRef.current === initialGen) {
-          setUserId(null);
-          setStatus("signedOut");
-        }
-      }
-    })();
-
-    const { data: authSub } = supabase.auth.onAuthStateChange(
-      (event, session) => {
-        // DEF-018: 같은 사용자의 토큰 갱신·정보 변경은 서버 등록을 다시 하지 않는다.
-        // 다시 하면 갱신 때마다 POST가 나가고, 그 요청이 일시적으로 실패하면 세션이
-        // 살아 있는데도 signedOut으로 바뀐다.
-        if (
-          (event === "TOKEN_REFRESHED" || event === "USER_UPDATED") &&
-          statusRef.current === "signedIn" &&
-          session?.user?.id != null &&
-          session.user.id === userIdRef.current
-        ) {
-          return;
-        }
-        // DEF-019: supabase-js는 exchangeCodeForSession·signInWithIdToken 안에서 SIGNED_IN
-        // 구독자를 await한 뒤 반환한다. 여기서 세대를 올리면 진행 중인 제공자 로그인이
-        // 성공인데도 cancelled로 끝난다. 그 SIGNED_IN은 completeProviderSignIn이 등록한다.
-        if (event === "SIGNED_IN" && providerSignInRef.current) {
-          return;
-        }
-        const eventGen = ++generationRef.current;
-        if (!session?.access_token) {
-          if (mountedRef.current) {
-            setUserId(null);
-            setStatus("signedOut");
+        if (initial) {
+          const callback = webReturn();
+          const result = await callback;
+          if (result && !result.ok && result.reason !== "cancelled" && generationRef.current === gen) {
+            setSignInError("로그인하지 못했어요. 다시 시도해 주세요.");
           }
-          return;
+          await removeLegacySession();
         }
-        void syncWithServer(session.access_token, eventGen);
+        const token = await accessToken();
+        if (mountedRef.current && generationRef.current === gen) await syncWithServer(token, gen);
+      } catch {
+        if (mountedRef.current && generationRef.current === gen) {
+          setUserId(null);
+          setStatus("signedOut");
+          setSignInError("서버에 연결하지 못했어요.");
+        }
       }
-    );
-
-    const stopWatchForeground = watchAppForeground(supabase);
-
+    };
+    const unsubscribe = watchSession(id => {
+      abortInFlightRequests();
+      generationRef.current++;
+      setUserId(null);
+      setStatus(id ? "loading" : "signedOut");
+      void runSignOutCleanups();
+      if (id) void restore(false);
+    });
+    void restore(true);
     return () => {
       mountedRef.current = false;
-      generationRef.current += 1;
-      authSub.subscription.unsubscribe();
-      stopWatchForeground();
+      generationRef.current++;
+      unsubscribe();
     };
   }, [syncWithServer]);
 
-  const completeProviderSignIn = useCallback(
-    async (
-      runner: () => Promise<SignInResult>
-    ): Promise<SignInResult> => {
-      const myGen = ++generationRef.current;
-      providerSignInRef.current = true;
-      let result: SignInResult;
-      try {
-        result = await runner();
-      } finally {
-        providerSignInRef.current = false;
-      }
-      if (!mountedRef.current || generationRef.current !== myGen) {
-        return result.ok ? { ok: false, reason: "cancelled" } : result;
-      }
-      if (!result.ok) {
-        return result;
-      }
-      try {
-        const { data } = await supabase.auth.getSession();
-        if (!mountedRef.current || generationRef.current !== myGen) {
-          return { ok: false, reason: "cancelled" };
-        }
-        const token = data.session?.access_token;
-        if (!token) {
-          // 웹 OAuth 전체 페이지 리디렉트 직전에는 아직 세션이 없을 수 있다.
-          return { ok: true };
-        }
-        return await syncWithServer(token, myGen);
-      } catch {
-        if (mountedRef.current && generationRef.current === myGen) {
-          setUserId(null);
-          setStatus("signedOut");
-        }
-        return { ok: false, reason: "network" };
-      }
-    },
-    [syncWithServer]
-  );
-
-  const signInWithGoogle = useCallback(
-    () => completeProviderSignIn(() => startGoogleSignIn(supabase)),
-    [completeProviderSignIn]
-  );
-
-  const signInWithApple = useCallback(
-    () => completeProviderSignIn(() => startAppleSignIn(supabase)),
-    [completeProviderSignIn]
-  );
+  const signInWithGoogle = useCallback(async (): Promise<SignInResult> => {
+    const gen = ++generationRef.current;
+    const result = await startGoogleSignIn();
+    if (!result.ok) return result;
+    try {
+      const token = await accessToken();
+      if (!mountedRef.current || generationRef.current !== gen) return { ok: false, reason: "cancelled" };
+      return token ? syncWithServer(token, gen) : result;
+    } catch {
+      return { ok: false, reason: "network" };
+    }
+  }, [syncWithServer]);
 
   const signOutRef = useRef<Promise<void> | null>(null);
 
@@ -317,11 +238,9 @@ export function AuthProvider({
         setStatus("signedOut");
       }
       try {
-        // G2: local은 네트워크 요청 전에 기기 세션을 지운다(supabase-js 2.119.0)
-        const { error } = await supabase.auth.signOut({ scope: "local" });
-        if (error) console.warn("[signOut]", error); // #15
-      } catch (error) {
-        console.warn("[signOut]", error);
+        await logout(revokeSession);
+      } catch {
+        console.warn("[signOut]");
       }
       await runSignOutCleanups();
     })().finally(() => {
@@ -336,9 +255,10 @@ export function AuthProvider({
       status,
       userId,
       signInWithGoogle,
-      signInWithApple,
+      // 기존 useAuth 계약만 유지한다.
+      signInWithApple: async (): Promise<SignInResult> => ({ ok: false, reason: "failed" }),
     }),
-    [status, userId, signInWithGoogle, signInWithApple]
+    [status, userId, signInWithGoogle]
   );
 
   // AUTH-3 W2: 다른 기기에서 탈퇴한 계정의 응답(403 ACCOUNT_WITHDRAWN)이 오면 이 기기도 로그아웃

@@ -14,12 +14,14 @@ import {
   apiFetch,
   onAccountWithdrawn,
   rawRegisterSession,
+  revokeSession,
 } from "../apiFetch";
-import { startGoogleSignIn, watchAppForeground } from "../platform";
-import { supabase } from "../supabase";
+import { startGoogleSignIn } from "../platform";
+import { logout, watchSession, accessToken } from "../session";
 
 jest.mock("../apiFetch", () => ({
   rawRegisterSession: jest.fn(),
+  revokeSession: jest.fn(),
   abortInFlightRequests: jest.fn(),
   apiFetch: jest.fn(),
   onAccountWithdrawn: jest.fn(() => jest.fn()),
@@ -27,26 +29,21 @@ jest.mock("../apiFetch", () => ({
 
 jest.mock("../platform", () => ({
   startGoogleSignIn: jest.fn(),
-  startAppleSignIn: jest.fn(),
-  watchAppForeground: jest.fn(() => jest.fn()),
+  webReturn: jest.fn(),
 }));
 
-jest.mock("../supabase", () => ({
-  supabase: {
-    auth: {
-      getSession: jest.fn(),
-      onAuthStateChange: jest.fn(),
-      signOut: jest.fn(),
-    },
-  },
+jest.mock("../session", () => ({
+  accessToken: jest.fn(),
+  removeLegacySession: jest.fn(),
+  watchSession: jest.fn(),
+  logout: jest.fn(),
 }));
 
 const mockedRawRegisterSession = jest.mocked(rawRegisterSession);
 const mockedStartGoogleSignIn = jest.mocked(startGoogleSignIn);
-const mockedWatchAppForeground = jest.mocked(watchAppForeground);
-const mockedGetSession = jest.mocked(supabase.auth.getSession);
-const mockedOnAuthStateChange = jest.mocked(supabase.auth.onAuthStateChange);
-const mockedSignOut = jest.mocked(supabase.auth.signOut);
+const mockedGetSession = jest.mocked(accessToken);
+const mockedOnAuthStateChange = jest.mocked(watchSession);
+const mockedSignOut = jest.mocked(logout);
 const mockedAbortInFlight = jest.mocked(abortInFlightRequests);
 const mockedApiFetch = jest.mocked(apiFetch);
 const mockedOnAccountWithdrawn = jest.mocked(onAccountWithdrawn);
@@ -72,24 +69,17 @@ function Probe({
 
 describe("AuthProvider registration gate (AUTH-1-P5)", () => {
   const unsubscribeMock = jest.fn();
-  const stopForegroundMock = jest.fn();
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedWatchAppForeground.mockReturnValue(stopForegroundMock);
-    mockedOnAuthStateChange.mockReturnValue({
-      data: { subscription: { unsubscribe: unsubscribeMock } as never },
-    });
+    mockedOnAuthStateChange.mockReturnValue(unsubscribeMock);
   });
 
   test("provider_registration_gate", async () => {
     const uid = "00000000-0000-4000-8000-00000000000a";
 
     // 1. 초기 세션 있음 + POST /auth/session 200 -> signedIn
-    mockedGetSession.mockResolvedValueOnce({
-      data: { session: { access_token: "tok-1" } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValueOnce("tok-1");
     mockedRawRegisterSession.mockResolvedValueOnce(
       makeJsonResponse(200, {
         user_id: uid,
@@ -111,13 +101,9 @@ describe("AuthProvider registration gate (AUTH-1-P5)", () => {
     });
     await view1.unmount();
     expect(unsubscribeMock).toHaveBeenCalledTimes(1);
-    expect(stopForegroundMock).toHaveBeenCalledTimes(1);
 
     // 2. Supabase 세션은 있으나 POST /auth/session이 503 실패 -> signedIn 금지(signedOut)
-    mockedGetSession.mockResolvedValueOnce({
-      data: { session: { access_token: "tok-2" } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValueOnce("tok-2");
     mockedRawRegisterSession.mockResolvedValueOnce(
       makeJsonResponse(503, {
         error: {
@@ -139,10 +125,7 @@ describe("AuthProvider registration gate (AUTH-1-P5)", () => {
     await view2.unmount();
 
     // 3. POST /auth/session이 403(탈퇴 계정) -> signedIn 금지(signedOut)
-    mockedGetSession.mockResolvedValue({
-      data: { session: { access_token: "tok-3" } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValue("tok-3");
     mockedRawRegisterSession.mockResolvedValueOnce(
       makeJsonResponse(403, {
         error: {
@@ -192,15 +175,7 @@ describe("AuthProvider registration gate (AUTH-1-P5)", () => {
 
   test("token_refresh_keeps_signed_in_without_reregistering (DEF-018)", async () => {
     const uid = "00000000-0000-4000-8000-00000000000a";
-    let emit: ((event: string, session: unknown) => void) | undefined;
-    mockedOnAuthStateChange.mockImplementation(((cb: (e: string, s: unknown) => void) => {
-      emit = cb;
-      return { data: { subscription: { unsubscribe: unsubscribeMock } } };
-    }) as never);
-    mockedGetSession.mockResolvedValueOnce({
-      data: { session: { access_token: "tok-1", user: { id: uid } } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValueOnce("tok-1");
     mockedRawRegisterSession.mockResolvedValueOnce(
       makeJsonResponse(200, { user_id: uid, status: "active", is_new: false })
     );
@@ -220,14 +195,16 @@ describe("AuthProvider registration gate (AUTH-1-P5)", () => {
       makeJsonResponse(503, { error: { code: "DB_UNAVAILABLE", message: "x", detail: "" } })
     );
     await act(async () => {
-      emit?.("TOKEN_REFRESHED", { access_token: "tok-2", user: { id: uid } });
+      mockedGetSession.mockResolvedValue("tok-2");
+      await screen.rerender(<AuthProvider><Probe /></AuthProvider>);
     });
     expect(mockedRawRegisterSession).toHaveBeenCalledTimes(1);
     expect(screen.getByTestId("probe").props.children).toBe(`signedIn:${uid}`);
 
     // 다른 사용자로 바뀐 세션은 다시 등록을 거친다(실패하면 signedOut)
     await act(async () => {
-      emit?.("SIGNED_IN", { access_token: "tok-b", user: { id: "other" } });
+      mockedGetSession.mockResolvedValue("tok-b");
+      mockedOnAuthStateChange.mock.calls[0]![0]("other");
     });
     await waitFor(() =>
       expect(screen.getByTestId("probe").props.children).toBe("signedOut:none")
@@ -235,14 +212,9 @@ describe("AuthProvider registration gate (AUTH-1-P5)", () => {
     expect(mockedRawRegisterSession).toHaveBeenCalledTimes(2);
   });
 
-  test("provider_sign_in_succeeds_when_sdk_emits_signed_in_first (DEF-019)", async () => {
+  test("provider_sign_in_registers_once_after_exchange (DEF-019)", async () => {
     const uid = "00000000-0000-4000-8000-00000000000a";
-    let emit: ((event: string, session: unknown) => void) | undefined;
-    mockedOnAuthStateChange.mockImplementation(((cb: (e: string, s: unknown) => void) => {
-      emit = cb;
-      return { data: { subscription: { unsubscribe: unsubscribeMock } } };
-    }) as never);
-    mockedGetSession.mockResolvedValueOnce({ data: { session: null }, error: null });
+    mockedGetSession.mockResolvedValueOnce(null);
 
     let capturedCtx: ReturnType<typeof useAuth> | null = null;
     const screen = await render(
@@ -258,13 +230,10 @@ describe("AuthProvider registration gate (AUTH-1-P5)", () => {
       expect(screen.getByTestId("probe").props.children).toBe("signedOut:none")
     );
 
-    const session = { access_token: "tok-new", user: { id: uid } };
-    // supabase-js처럼 exchangeCodeForSession 안에서 SIGNED_IN 구독자를 부른 뒤 반환한다.
     mockedStartGoogleSignIn.mockImplementationOnce(async () => {
-      emit?.("SIGNED_IN", session);
+      mockedGetSession.mockResolvedValue("tok-new");
       return { ok: true };
     });
-    mockedGetSession.mockResolvedValue({ data: { session: session as never }, error: null });
     mockedRawRegisterSession.mockResolvedValue(
       makeJsonResponse(200, { user_id: uid, status: "active", is_new: true })
     );
@@ -298,10 +267,7 @@ describe("AuthProvider signOut (AUTH-2-P2)", () => {
 
   async function renderSignedIn() {
     let captured: Captured | null = null;
-    mockedGetSession.mockResolvedValueOnce({
-      data: { session: { access_token: "tok-1", user: { id: uid } } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValueOnce("tok-1");
     mockedRawRegisterSession.mockResolvedValueOnce(
       makeJsonResponse(200, { user_id: uid, status: "active", is_new: false })
     );
@@ -316,17 +282,14 @@ describe("AuthProvider signOut (AUTH-2-P2)", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedWatchAppForeground.mockReturnValue(jest.fn());
-    mockedOnAuthStateChange.mockReturnValue({
-      data: { subscription: { unsubscribe: unsubscribeMock } as never },
-    });
+    mockedOnAuthStateChange.mockReturnValue(unsubscribeMock);
   });
 
   test("signOut_clears_state_before_network", async () => {
     let finish!: () => void;
     mockedSignOut.mockReturnValueOnce(
       new Promise((resolve) => {
-        finish = () => resolve({ error: null });
+        finish = () => resolve();
       })
     );
     const { view, get } = await renderSignedIn();
@@ -338,7 +301,7 @@ describe("AuthProvider signOut (AUTH-2-P2)", () => {
     expect(mockedAbortInFlight).toHaveBeenCalledTimes(1);
     expect(view.getByTestId("probe").props.children).toBe("signedOut:none");
     expect(mockedSignOut).toHaveBeenCalledTimes(1);
-    expect(mockedSignOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mockedSignOut).toHaveBeenCalledWith(revokeSession);
     await act(async () => {
       finish();
       await done;
@@ -347,7 +310,7 @@ describe("AuthProvider signOut (AUTH-2-P2)", () => {
   });
 
   test("signOut_runs_cleanups_isolated", async () => {
-    mockedSignOut.mockResolvedValue({ error: null });
+    mockedSignOut.mockResolvedValue(undefined);
     const warn = jest.spyOn(console, "warn").mockImplementation(() => undefined);
     const first = jest.fn<() => void>();
     const failing = jest.fn<() => Promise<void>>(async () => {
@@ -382,7 +345,7 @@ describe("AuthProvider signOut (AUTH-2-P2)", () => {
     let finish!: () => void;
     mockedSignOut.mockReturnValueOnce(
       new Promise((resolve) => {
-        finish = () => resolve({ error: null });
+        finish = () => resolve();
       })
     );
     const cleanup = jest.fn<() => void>();
@@ -414,7 +377,7 @@ describe("AuthProvider signOut (AUTH-2-P2)", () => {
     try {
       for (const behave of ["error", "throw"] as const) {
         if (behave === "error") {
-          mockedSignOut.mockResolvedValueOnce({ error: new Error("network") as never });
+          mockedSignOut.mockRejectedValueOnce(new Error("network"));
         } else {
           mockedSignOut.mockRejectedValueOnce(new Error("subscriber threw"));
         }
@@ -462,10 +425,7 @@ describe("AuthProvider withdrawAccount (AUTH-3-P2)", () => {
 
   async function renderSignedIn() {
     let captured: Captured | null = null;
-    mockedGetSession.mockResolvedValueOnce({
-      data: { session: { access_token: "tok-1", user: { id: uid } } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValueOnce("tok-1");
     mockedRawRegisterSession.mockResolvedValueOnce(
       makeJsonResponse(200, { user_id: uid, status: "active", is_new: false })
     );
@@ -482,12 +442,9 @@ describe("AuthProvider withdrawAccount (AUTH-3-P2)", () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    mockedWatchAppForeground.mockReturnValue(jest.fn());
-    mockedOnAuthStateChange.mockReturnValue({
-      data: { subscription: { unsubscribe: jest.fn() } as never },
-    });
+    mockedOnAuthStateChange.mockReturnValue(jest.fn());
     mockedOnAccountWithdrawn.mockImplementation(() => jest.fn());
-    mockedSignOut.mockResolvedValue({ error: null });
+    mockedSignOut.mockResolvedValue(undefined);
   });
 
   test("withdraw_success_signs_out", async () => {
@@ -502,7 +459,7 @@ describe("AuthProvider withdrawAccount (AUTH-3-P2)", () => {
     expect(res).toEqual({ ok: true });
     expect(mockedApiFetch).toHaveBeenCalledWith("/api/v1/me", { method: "DELETE" });
     expect(mockedAbortInFlight).toHaveBeenCalledTimes(1);
-    expect(mockedSignOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mockedSignOut).toHaveBeenCalledWith(revokeSession);
     expect(view.getByTestId("probe").props.children).toBe("signedOut:none");
   });
 
@@ -593,22 +550,19 @@ describe("AuthProvider withdrawAccount (AUTH-3-P2)", () => {
       listener!();
     });
     await waitFor(() => expect(view.getByTestId("probe").props.children).toBe("signedOut:none"));
-    expect(mockedSignOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mockedSignOut).toHaveBeenCalledWith(revokeSession);
     await view.unmount();
     expect(unsubscribe).toHaveBeenCalled();
   });
 
   test("web_redirect_withdrawn_sets_sign_in_error_and_clears_local_session", async () => {
-    mockedGetSession.mockResolvedValueOnce({
-      data: { session: { access_token: "tok-withdrawn", user: { id: uid } } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValueOnce("tok-withdrawn");
     mockedRawRegisterSession.mockResolvedValueOnce(
       makeJsonResponse(403, {
         error: { code: "ACCOUNT_WITHDRAWN", message: "탈퇴한 계정이에요.", detail: "" },
       })
     );
-    mockedSignOut.mockResolvedValueOnce({ error: null });
+    mockedSignOut.mockResolvedValueOnce(undefined);
 
     let latestError: string | null = null;
     function ErrorProbe() {
@@ -628,6 +582,6 @@ describe("AuthProvider withdrawAccount (AUTH-3-P2)", () => {
       expect(view.getByTestId("probe").props.children).toBe("signedOut:none");
       expect(latestError).toBe("탈퇴한 계정이에요.");
     });
-    expect(mockedSignOut).toHaveBeenCalledWith({ scope: "local" });
+    expect(mockedSignOut).toHaveBeenCalledWith(revokeSession);
   });
 });

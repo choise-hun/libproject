@@ -3,7 +3,7 @@ import { act, fireEvent, render, waitFor } from "@testing-library/react-native";
 import React from "react";
 import LoginScreen from "../../../app/login";
 import { useAuth } from "../AuthProvider";
-import { isAppleSignInAvailable, SignInResult } from "../platform";
+import { SignInResult } from "../platform";
 
 const mockReplace = jest.fn();
 let mockParams: Record<string, string | undefined> = {};
@@ -17,31 +17,11 @@ jest.mock("expo-router", () => ({
   useLocalSearchParams: () => mockParams,
 }));
 
-jest.mock("expo-apple-authentication", () => {
-  const ReactLib = require("react");
-  const { Pressable, Text } = require("react-native");
-  return {
-    AppleAuthenticationButtonType: { CONTINUE: 1 },
-    AppleAuthenticationButtonStyle: { BLACK: 0 },
-    AppleAuthenticationButton: ({ onPress }: { onPress: () => void }) =>
-      ReactLib.createElement(
-        Pressable,
-        { accessibilityRole: "button", onPress, testID: "apple-btn" },
-        ReactLib.createElement(Text, null, "Apple로 계속하기")
-      ),
-  };
-});
-
 jest.mock("../AuthProvider", () => ({
   useAuth: jest.fn(),
 }));
 
-jest.mock("../platform", () => ({
-  isAppleSignInAvailable: jest.fn(),
-}));
-
 const mockedUseAuth = jest.mocked(useAuth);
-const mockedIsAppleAvailable = jest.mocked(isAppleSignInAvailable);
 
 describe("LoginScreen (AUTH-1-P6)", () => {
   const signInWithGoogleMock = jest.fn<() => Promise<SignInResult>>();
@@ -50,7 +30,6 @@ describe("LoginScreen (AUTH-1-P6)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockParams = {};
-    mockedIsAppleAvailable.mockResolvedValue(false);
     mockedUseAuth.mockReturnValue({
       status: "signedOut",
       userId: null,
@@ -135,13 +114,13 @@ describe("LoginScreen (AUTH-1-P6)", () => {
   });
 
   test("apple_button_hidden_when_unavailable", async () => {
-    mockedIsAppleAvailable.mockResolvedValueOnce(false);
     const screen = await render(<LoginScreen />);
 
     await waitFor(() => {
       expect(screen.getByText("Google로 계속하기")).toBeTruthy();
     });
     expect(screen.queryByTestId("apple-btn")).toBeNull();
+    expect(screen.queryByText(/Apple/)).toBeNull();
   });
 
   test("signed_in_status_goes_home_once (DEF-019)", async () => {

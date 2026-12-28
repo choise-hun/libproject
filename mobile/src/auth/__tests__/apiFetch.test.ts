@@ -1,18 +1,14 @@
 import { beforeEach, describe, expect, jest, test } from "@jest/globals";
 import { abortInFlightRequests, apiFetch, onAccountWithdrawn } from "../apiFetch";
-import { supabase } from "../supabase";
+import { accessToken } from "../session";
 
-jest.mock("../supabase", () => ({
-  supabase: {
-    auth: {
-      getSession: jest.fn(),
-      refreshSession: jest.fn(),
-    },
-  },
-}));
-
-const mockedGetSession = jest.mocked(supabase.auth.getSession);
-const mockedRefreshSession = jest.mocked(supabase.auth.refreshSession);
+jest.mock("../session", () => ({ accessToken: jest.fn() }));
+const mockedGetSession = jest.fn<() => Promise<string | null>>();
+const mockedRefreshSession = jest.fn<() => Promise<string | null>>();
+beforeEach(() => {
+  jest.mocked(accessToken).mockImplementation(expired =>
+    expired ? mockedRefreshSession() : mockedGetSession());
+});
 
 function makeJsonResponse(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -28,21 +24,12 @@ describe("apiFetch (AUTH-1-P5)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
-    mockedGetSession.mockResolvedValue({
-      data: { session: { access_token: "token-initial" } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValue("token-initial");
   });
 
   test("apiFetch_retries_once_on_expired", async () => {
     // 시나리오 1: 첫 응답 401 AUTH_EXPIRED -> 갱신 성공 -> 둘째 200
-    mockedRefreshSession.mockResolvedValueOnce({
-      data: {
-        session: { access_token: "token-refreshed" } as never,
-        user: null,
-      },
-      error: null,
-    });
+    mockedRefreshSession.mockResolvedValueOnce("token-refreshed");
     fetchMock
       .mockResolvedValueOnce(
         makeJsonResponse(401, {
@@ -61,13 +48,7 @@ describe("apiFetch (AUTH-1-P5)", () => {
     // 시나리오 2: 둘 다 401 AUTH_EXPIRED -> 갱신 1번, 요청 정확히 2번(무한 재시도 없음)
     fetchMock.mockClear();
     mockedRefreshSession.mockClear();
-    mockedRefreshSession.mockResolvedValueOnce({
-      data: {
-        session: { access_token: "token-refreshed-2" } as never,
-        user: null,
-      },
-      error: null,
-    });
+    mockedRefreshSession.mockResolvedValueOnce("token-refreshed-2");
     fetchMock
       .mockResolvedValueOnce(
         makeJsonResponse(401, {
@@ -88,10 +69,7 @@ describe("apiFetch (AUTH-1-P5)", () => {
 
   test("apiFetch_recovery_failure_and_changed_code", async () => {
     // 1. 갱신 실패 시 원 요청 재전송 0회
-    mockedRefreshSession.mockResolvedValueOnce({
-      data: { session: null, user: null },
-      error: new Error("refresh failed") as never,
-    });
+    mockedRefreshSession.mockRejectedValueOnce(new Error("refresh failed"));
     fetchMock.mockResolvedValueOnce(
       makeJsonResponse(401, {
         error: { code: "AUTH_EXPIRED", message: "만료", detail: "" },
@@ -122,13 +100,7 @@ describe("apiFetch (AUTH-1-P5)", () => {
 
     // 3. 갱신 후 재전송이 다른 401 코드(AUTH_NOT_REGISTERED)를 반환해도 추가 복구 없이 종료
     fetchMock.mockClear();
-    mockedRefreshSession.mockResolvedValueOnce({
-      data: {
-        session: { access_token: "token-after-refresh" } as never,
-        user: null,
-      },
-      error: null,
-    });
+    mockedRefreshSession.mockResolvedValueOnce("token-after-refresh");
     fetchMock
       .mockResolvedValueOnce(
         makeJsonResponse(401, {
@@ -217,10 +189,7 @@ describe("apiFetch abort on sign-out (AUTH-2-P2)", () => {
     jest.clearAllMocks();
     resolveNext = null;
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
-    mockedGetSession.mockResolvedValue({
-      data: { session: { access_token: "token-initial" } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValue("token-initial");
   });
 
   test("apiFetch_aborts_in_flight_on_signout", async () => {
@@ -245,7 +214,7 @@ describe("apiFetch abort on sign-out (AUTH-2-P2)", () => {
     mockedRefreshSession.mockReturnValueOnce(
       new Promise((resolve) => {
         finishRefresh = () =>
-          resolve({ data: { session: { access_token: "t2" } as never, user: null }, error: null });
+          resolve("t2");
       }) as never
     );
     fetchMock.mockResolvedValueOnce(
@@ -294,10 +263,7 @@ describe("apiFetch account withdrawn signal (AUTH-3-P2)", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     globalThis.fetch = fetchMock as unknown as typeof globalThis.fetch;
-    mockedGetSession.mockResolvedValue({
-      data: { session: { access_token: "token-initial" } as never },
-      error: null,
-    });
+    mockedGetSession.mockResolvedValue("token-initial");
   });
 
   test("apiFetch_account_withdrawn_signs_out", async () => {
