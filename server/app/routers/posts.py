@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError
 from app.auth import CurrentUser, get_current_user, lock_active_user
 from app.common import ApiError, now_kst
 from app.db import run_db
-from app.services.post_storage import avatar_object_path, avatar_url_contains_owner
+from app.services.post_storage import avatar_object_path, avatar_url_contains_owner, valid_image_path
 from app.services.provider_engine import BookRecord, isbn13_is_valid
 
 POST_IMAGE_MAX_BYTES = 10_000_000  # F5
@@ -288,6 +288,13 @@ async def stored_jpeg_response(request: Request, path: str) -> Response:
     return Response(data, media_type="image/jpeg", headers={
         "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff",
     })
+
+
+@router.get("/images/{path:path}")
+async def get_stored_image(request: Request, path: str) -> Response:
+    if b"%" in request.scope.get("raw_path", b"") or not valid_image_path(path):
+        raise ApiError(404, "NOT_FOUND", MSG_NOT_FOUND)
+    return await stored_jpeg_response(request, path)
 
 
 @router.get("/posts/{post_id}/image")

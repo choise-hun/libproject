@@ -19,7 +19,19 @@ env:
   NODE_ENV: production
 
 jobs:
+  configuration:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: 운영 API 주소 확인
+        run: |
+          grep -Eq '^EXPO_PUBLIC_API_URL=https://[^/[:space:]]+(/[^[:space:]]*)?$' mobile/.env.production || {
+            echo "::error::운영 API 주소가 확정된 뒤 기기 빌드를 실행하세요."
+            exit 1
+          }
+
   ios:
+    needs: configuration
     name: iOS 서명 없는 IPA
     if: inputs.platform != 'android'
     # Expo SDK 58은 Xcode 26.4+ 필요 → ci.yml과 같은 macos-26(기본 Xcode 26.6)
@@ -66,6 +78,7 @@ jobs:
           retention-days: 7
 
   android:
+    needs: configuration
     name: Android Release APK
     if: inputs.platform != 'ios'
     runs-on: ubuntu-latest

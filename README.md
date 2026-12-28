@@ -2,12 +2,11 @@
 
 > **"도서관에 갈 사람만 쓰는 앱이 아니라, 앱을 열다 보면 동네 도서관에 가고 싶어지게 만드는 지역 독서 커뮤니티"**
 
-### 🌐 배포 서비스 바로가기
+### 개인 서버 전환 중 (AK-8d)
 
-- **웹 서비스:** https://localone-web-514256967550.asia-northeast3.run.app/
-- **모바일 접속 QR 코드:**
+AK-8d 병합부터 AK-8e 병합까지 main의 기존 앱은 로그인할 수 없습니다. 옛 배포는 영향을 받지 않습니다. 새 API 주소가 정해질 때까지 기기 배포용 빌드는 중단됩니다.
 
-<img src="./2lxLf.png" alt="동네한권 배포 URL QR 코드" width="180" />
+서버는 `SUPABASE_URL`을 설정하면 `SUPABASE_CLIENT_ID`가 필요합니다. 운영에서는 두 값과 `PUBLIC_API_URL`(API 서버 주소), `POST_IMAGE_DIR`(영구 볼륨 경로)을 지정하세요. 사진은 공개 주소로 조회할 수 있습니다. 자체 PostgreSQL 17의 빈 DB에 `server/`에서 `uv run alembic upgrade head`를 한 번 실행하고 성공한 뒤에만 서버를 시작하세요. 기존 사용자와 게시물은 이관하지 않습니다.
 
 ---
 
@@ -120,22 +119,20 @@ flowchart LR
 
 | 영역 | 스택 |
 | :--- | :--- |
-| **Backend** | Python 3.12, FastAPI, SQLAlchemy 2, psycopg 3, PostgreSQL(Supabase), Alembic, `uv` |
+| **Backend** | Python 3.12, FastAPI, SQLAlchemy 2, psycopg 3, PostgreSQL 17, Alembic, `uv` |
 | **Auth** | Supabase Auth (Google · iOS Apple), 서버 JWKS(`ES256`/`RS256`) 검증 |
 | **External APIs** | 도서관 정보나루 Open API(전국 1,624곳 도서관·소장/대출 가능·인기 도서), 카카오 책 검색 API |
 | **Mobile / Web** | React Native, Expo SDK 58, expo-router, TypeScript, `react-native-web`, `react-native-svg` |
-| **Deploy / CI** | Google Cloud Run (`localone-api`, `localone-web`), Docker Compose(로컬 격리 DB `postgres:17`), GitHub Actions (`CI ok` · iOS 시뮬레이터 빌드 · Android APK 빌드 점검) |
+| **Deploy / CI** | Docker Compose(로컬 격리 DB `postgres:17`), GitHub Actions (`CI ok` · iOS 시뮬레이터 빌드 · Android APK 빌드 점검) |
 
 ```text
 localone/
-├── 2lxLf.png                      # 배포 웹 서비스 URL QR 코드
 ├── DESIGN.md                      # 전체 화면 디자인 시스템 · 토큰 · 룩 4종 · 결정 기록
 ├── team/                          # 기술 계약서 · 문서 운영 규칙 · 도구
 ├── scripts/
-│   ├── deploy-web.sh              # 모바일 웹 빌드 · 번들 검사 · Cloud Run 배포 · CORS 연결
 │   └── dev-reset-and-check.sh     # 로컬 개발 서버·DB·Metro 초기화 및 점검 스크립트
-├── server/                        # FastAPI 백엔드 (`uv`, Alembic, pytest, Cloud Run Dockerfile)
-├── mobile/                        # Expo 앱 (iOS · Android · Web 단일 코드베이스, deploy-web/)
+├── server/                        # FastAPI 백엔드 (`uv`, Alembic, pytest, Dockerfile)
+├── mobile/                        # Expo 앱 (iOS · Android · Web 단일 코드베이스)
 ├── docker-compose.yml             # 로컬 시험용 격리 PostgreSQL(포트 5433)
 ├── .github/workflows/ci.yml       # 서버 시험 · 앱 타입/웹 내보내기 · iOS/Android 빌드 점검
 ├── 계획/상용_서비스_계획.md        # Feature 순서 · M1/M2/M3 범위 · 마일스톤

@@ -36,7 +36,8 @@ def keys():
 
 def token(key, kid="one", **changes):
     claims = dict(exp=int(time.time()) + 3600, iss=f"{URL}/auth/v1",
-                  aud="authenticated", sub=UID, role="authenticated", session_id="session-a")
+                  aud="authenticated", sub=UID, role="authenticated", client_id="test-client",
+                  session_id="00000000-0000-4000-8000-000000000001")
     claims.update(changes)
     claims = {k: v for k, v in claims.items() if v is not None}
     return jwt.encode(claims, key, algorithm="ES256", headers={"kid": kid})
@@ -74,7 +75,7 @@ def test_valid_tokens_and_thread_boundary(harness):
     key = h.fake.get_signing_key_from_jwt.return_value
     h.fake.get_signing_key_from_jwt.side_effect = lambda _: (threads.append(threading.get_ident()), key)[1]
     r = request(h, token(h.keys[0]))
-    assert r.json() == {"id": UID, "session_id": "session-a"}
+    assert r.json() == {"id": UID, "session_id": "00000000-0000-4000-8000-000000000001"}
     assert threads and threads[0] != h.client.portal.call(threading.get_ident)
     # RSA도 실제 서명·검증한다.
     private = rsa.generate_private_key(public_exponent=65537, key_size=2048)

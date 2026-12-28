@@ -15,7 +15,7 @@ def client(app_env: str) -> TestClient:
         app_env=app_env,
         database_url=DB,
         supabase_url="https://auth.example.test",
-        supabase_service_role_key="test-service-role-key",
+        public_api_url="https://api.example.test", post_image_dir="/tmp/test-images",
     )
     return TestClient(create_app(settings), raise_server_exceptions=False)
 
@@ -90,7 +90,7 @@ def test_production_allows_configured_cors_origins_only():
         app_env="production",
         database_url=DB,
         supabase_url="https://auth.example.test",
-        supabase_service_role_key="test-service-role-key",
+        public_api_url="https://api.example.test", post_image_dir="/tmp/test-images",
         cors_allowed_origins="https://web.example.test, https://app.example.test ",
     )
     with TestClient(create_app(settings), raise_server_exceptions=False) as c:
