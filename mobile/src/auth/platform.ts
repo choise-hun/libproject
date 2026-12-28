@@ -35,12 +35,17 @@ export async function startGoogleSignIn(): Promise<SignInResult> {
       location.assign(url);
       return { ok: true };
     }
-    const result = await WebBrowser.openAuthSessionAsync(url, redirect);
+    // Android Expo는 startsWith로 복귀 이벤트를 받는다. 등록 URI는 유지하고 수신 후 정확한 경로를 검사한다.
+    const android = Platform.OS === "android";
+    const result = await WebBrowser.openAuthSessionAsync(url, android ? "localone://" : redirect);
     if (result.type !== "success") {
       await cancelLogin();
       return { ok: false, reason: "cancelled" };
     }
-    return await completeLogin(result.url, redirect);
+    const callback = android
+      ? result.url.replace(/^localone:\/\/\/auth-callback\?/, NATIVE_REDIRECT_URI + "?")
+      : result.url;
+    return await completeLogin(callback, redirect);
   } catch {
     return { ok: false, reason: "network" };
   }

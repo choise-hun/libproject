@@ -203,3 +203,44 @@ test("S5 S7 expired logout shares the active renewal without restoring the sessi
     now.mockRestore();
   }
 });
+
+test("T10 Android accepts both exact callbacks through Expo and exchanges only once", async () => {
+  const { Platform } = require("react-native") as typeof import("react-native");
+  const browser = require("expo-web-browser") as typeof import("expo-web-browser");
+  const { startGoogleSignIn } = require("../platform") as typeof import("../platform");
+  const os = jest.replaceProperty(Platform, "OS", "android");
+  const open = jest.spyOn(browser, "openAuthSessionAsync");
+  let returned = "";
+  try {
+    for (const path of [
+      "localone:///auth-callbackx",
+      "localone:////auth-callback",
+      "localone:///auth-callback/extra",
+      "localone://other",
+      "localone:///auth-callback?state=wrong&code=test",
+      "localone:///auth-callback#fragment",
+      "localone:///auth-callback",
+      redirect,
+    ]) {
+      const valid = path === redirect || path === "localone:///auth-callback";
+      const count = send.mock.calls.length;
+      open.mockImplementationOnce(async (url, prefix) => {
+        const q = new URL(url).searchParams;
+        returned = path.includes("?") ? path : callback(q).replace(redirect, path);
+        if (!prefix || !returned.startsWith(prefix)) throw new Error("Expo ignored redirect");
+        return { type: "success" as const, url: returned };
+      });
+      if (valid) send.mockResolvedValueOnce(tokens("android"));
+      expect((await startGoogleSignIn()).ok).toBe(valid);
+      expect(send).toHaveBeenCalledTimes(count + Number(valid));
+      if (valid) {
+        expect(params(count).get("redirect_uri")).toBe(redirect);
+        expect((await completeLogin(returned.replace(path, redirect), redirect)).ok).toBe(false);
+        expect(send).toHaveBeenCalledTimes(count + 1);
+      }
+    }
+  } finally {
+    open.mockRestore();
+    os.restore();
+  }
+});
