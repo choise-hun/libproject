@@ -23,6 +23,10 @@ os.environ.setdefault(
     "postgresql+psycopg://localone:localone@localhost:5433/localone_test",
 )
 
+# 개발자의 .env가 가리키는 실제 사진 볼륨은 시험에서 사용하지 않는다.
+os.environ["POST_IMAGE_DIR"] = ""
+os.environ["PUBLIC_API_URL"] = ""
+os.environ["SUPABASE_CLIENT_ID"] = "test-client"
 TEST_DB_URL = os.environ["DATABASE_URL"]
 TEST_SUPABASE_URL = "https://auth.example.test"
 USER_A_ID = "00000000-0000-4000-8000-00000000000a"
@@ -62,10 +66,10 @@ def _clean_users_between_tests(request: pytest.FixtureRequest) -> Any:
         return
     engine: Engine = request.getfixturevalue("db_engine")
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE users CASCADE"))
+        conn.execute(text("TRUNCATE TABLE users, revoked_sessions CASCADE"))
     yield
     with engine.begin() as conn:
-        conn.execute(text("TRUNCATE TABLE users CASCADE"))
+        conn.execute(text("TRUNCATE TABLE users, revoked_sessions CASCADE"))
 
 
 @pytest.fixture
@@ -116,7 +120,8 @@ def make_token(jwt_signing_key: ec.EllipticCurvePrivateKey):
             "aud": "authenticated",
             "sub": sub,
             "role": "authenticated",
-            "session_id": "session-a",
+            "session_id": "00000000-0000-4000-8000-000000000001",
+            "client_id": "test-client",
         }
         claims.update(overrides)
         claims = {k: v for k, v in claims.items() if v is not None}

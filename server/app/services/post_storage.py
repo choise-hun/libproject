@@ -1,20 +1,24 @@
-"""게시물 사진 저장소 어댑터(local-feed LOCAL-1 F4).
-
-운영: Supabase Storage 버킷(`post_image_bucket`, 공개 읽기). 키가 없는 시험·로컬은 메모리 저장소.
-"""
-
+"""게시물과 아바타 사진 저장소."""
 import base64
+import os
 import re
+import stat
 import threading
-import urllib.error
-import urllib.request
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
 from typing import Protocol
-from urllib.parse import quote, unquote, urlsplit
-from uuid import UUID
+from urllib.parse import unquote, urlsplit
+from uuid import UUID, uuid4
 
 from app.settings import Settings
 
-STORAGE_TIMEOUT_SECONDS = 10
+_UUID = r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
+_IMAGE = re.compile(rf"(?:avatars/)?{_UUID}/{_UUID}\.jpg")
+
+
+def valid_image_path(path: str) -> bool:
+    return _IMAGE.fullmatch(path) is not None
 
 
 def avatar_object_path(avatar_url: str, owner_id: UUID) -> str | None:
@@ -40,56 +44,73 @@ class PostImageStorage(Protocol):
     def read(self, path: str, max_bytes: int) -> bytes | None: ...
 
 
-class SupabasePostImageStorage:
-    def __init__(self, base_url: str, service_role_key: str, bucket: str):
-        self.base_url = base_url.rstrip("/")
-        self.service_role_key = service_role_key
-        self.bucket = bucket
+class DiskPostImageStorage:
+    def __init__(self, root: str, base_url: str):
+        self.root = Path(root)
+        self.base_url = base_url
+
+    @contextmanager
+    def _parent(self, path: str, *, create: bool = False) -> Iterator[tuple[int, str]]:
+        if not valid_image_path(path):
+            raise ValueError("invalid image path")
+        *parts, name = path.split("/")
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        if create:
+            self.root.mkdir(parents=True, exist_ok=True)
+        fd = os.open(self.root, flags)
+        try:
+            for part in parts:
+                if create:
+                    try:
+                        os.mkdir(part, mode=0o750, dir_fd=fd)
+                    except FileExistsError:
+                        pass  # 바로 아래에서 실제 디렉터리인지 확인한다.
+                child = os.open(part, flags, dir_fd=fd)
+                os.close(fd)
+                fd = child
+            yield fd, name
+        finally:
+            os.close(fd)
 
     def put(self, path: str, data: bytes, content_type: str) -> None:
-        req = urllib.request.Request(
-            f"{self.base_url}/storage/v1/object/{self.bucket}/{quote(path)}",
-            data=data,
-            method="POST",
-            headers={
-                "Authorization": f"Bearer {self.service_role_key}",
-                "apikey": self.service_role_key,
-                "Content-Type": content_type,
-                "x-upsert": "false",
-            },
-        )
-        with urllib.request.urlopen(req, timeout=STORAGE_TIMEOUT_SECONDS) as resp:  # 실패는 호출 쪽에서 503
-            if resp.status >= 300:
-                raise urllib.error.HTTPError(req.full_url, resp.status, "storage put failed", resp.headers, None)
+        with self._parent(path, create=True) as (fd, name):
+            temp = f".{uuid4()}.tmp"
+            raw = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600, dir_fd=fd)
+            try:
+                with os.fdopen(raw, "wb") as stream:
+                    stream.write(data)
+                    stream.flush()
+                    os.fsync(stream.fileno())
+                # rename은 기존 파일을 교체한다. 같은 디렉터리에 완성본만 원자적으로 연결한다.
+                os.link(temp, name, src_dir_fd=fd, dst_dir_fd=fd, follow_symlinks=False)
+            finally:
+                os.unlink(temp, dir_fd=fd)
 
     def exists(self, path: str) -> bool:
-        req = urllib.request.Request(
-            f"{self.base_url}/storage/v1/object/authenticated/{self.bucket}/{quote(path)}",
-            method="HEAD",
-            headers={
-                "Authorization": f"Bearer {self.service_role_key}",
-                "apikey": self.service_role_key,
-            },
-        )
         try:
-            with urllib.request.urlopen(req, timeout=STORAGE_TIMEOUT_SECONDS) as resp:
-                return 200 <= resp.status < 300
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                return False
-            raise
+            with self._parent(path) as (fd, name):
+                info = os.stat(name, dir_fd=fd, follow_symlinks=False)
+                if not stat.S_ISREG(info.st_mode):
+                    raise OSError("not a regular image")
+                return True
+        except FileNotFoundError:
+            return False
 
     def public_url(self, path: str) -> str:
-        return f"{self.base_url}/storage/v1/object/public/{self.bucket}/{quote(path)}"
+        if not valid_image_path(path):
+            raise ValueError("invalid image path")
+        return f"{self.base_url}/api/v1/images/{path}"
 
     def read(self, path: str, max_bytes: int) -> bytes | None:
         try:
-            with urllib.request.urlopen(self.public_url(path), timeout=STORAGE_TIMEOUT_SECONDS) as resp:
-                return resp.read(max_bytes + 1)
-        except urllib.error.HTTPError as exc:
-            if exc.code == 404:
-                return None
-            raise
+            with self._parent(path) as (fd, name):
+                raw = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+                with os.fdopen(raw, "rb") as stream:
+                    if not stat.S_ISREG(os.fstat(raw).st_mode):
+                        raise OSError("not a regular image")
+                    return stream.read(max_bytes + 1)
+        except FileNotFoundError:
+            return None
 
 
 class MemoryPostImageStorage:
@@ -122,10 +143,8 @@ class MemoryPostImageStorage:
 
 
 def build_post_storage(settings: Settings) -> PostImageStorage:
-    if settings.supabase_url and settings.supabase_service_role_key:
-        return SupabasePostImageStorage(
-            settings.supabase_url, settings.supabase_service_role_key, settings.post_image_bucket
-        )
+    if settings.post_image_dir and settings.public_api_url:
+        return DiskPostImageStorage(settings.post_image_dir, settings.public_api_url)
     if settings.app_env in ("local", "test"):
         return MemoryPostImageStorage()
-    raise ValueError("production에서는 SUPABASE_URL과 SUPABASE_SERVICE_ROLE_KEY가 필요해요")
+    raise ValueError("production에서는 POST_IMAGE_DIR과 PUBLIC_API_URL이 필요해요")

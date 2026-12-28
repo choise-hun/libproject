@@ -15,7 +15,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app.main import create_app
 from app.services import provider_engine as pe
-from app.services.post_storage import MemoryPostImageStorage, SupabasePostImageStorage, build_post_storage
+from app.services.post_storage import MemoryPostImageStorage, DiskPostImageStorage, build_post_storage
 from app.settings import Settings
 from tests.conftest import TEST_SUPABASE_URL, USER_A_ID, USER_B_ID
 from tests.provider_fakes import public_reference_data  # noqa: F401  (픽스처)
@@ -176,31 +176,20 @@ def test_upload_rejects_excessive_pixels_and_disallowed_format(client, auth):
     assert client.app.state.post_storage.files == {}
 
 
-def test_production_requires_storage_key_and_rejects_memory_fallback(test_db_url):
-    with pytest.raises(ValueError, match="SUPABASE_SERVICE_ROLE_KEY"):
-        Settings(
-            app_env="production",
-            database_url=test_db_url,
-            supabase_url=TEST_SUPABASE_URL,
-            supabase_service_role_key="",
-        )
-    prod_missing = Settings.model_construct(
-        app_env="production",
-        database_url=test_db_url,
-        supabase_url=TEST_SUPABASE_URL,
-        supabase_service_role_key="",
-        post_image_bucket="post-images",
-    )
-    with pytest.raises(ValueError):
-        build_post_storage(prod_missing)
-    prod_ok = Settings(
-        app_env="production",
-        database_url=test_db_url,
-        supabase_url=TEST_SUPABASE_URL,
-        supabase_service_role_key="service-role-secret",
-    )
-    assert isinstance(build_post_storage(prod_ok), SupabasePostImageStorage)
-    local_settings = Settings(app_env="local", database_url=test_db_url, supabase_url="")
+def test_production_requires_disk_and_public_url(test_db_url, tmp_path):
+    config = dict(app_env="production", database_url=test_db_url, supabase_url=TEST_SUPABASE_URL,
+                  public_api_url="https://api.example.test", post_image_dir=str(tmp_path))
+    for key in ("post_image_dir", "public_api_url"):
+        missing = {**config, key: ""}
+        with pytest.raises(ValueError, match=key.upper()):
+            Settings(**missing)
+        with pytest.raises(ValueError):
+            build_post_storage(Settings.model_construct(**missing))
+    with pytest.raises(ValueError, match="PUBLIC_API_URL"):
+        Settings(**{**config, "public_api_url": "http://api.example.test"})
+    assert isinstance(build_post_storage(Settings(**config)), DiskPostImageStorage)
+    local_settings = Settings(app_env="local", database_url=test_db_url, supabase_url="",
+                              public_api_url="", post_image_dir="")
     assert isinstance(build_post_storage(local_settings), MemoryPostImageStorage)
 
 

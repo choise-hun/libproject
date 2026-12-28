@@ -2,6 +2,7 @@
 
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -34,13 +35,9 @@ class Settings(BaseSettings):
     kakao_api_base_url: str = "https://dapi.kakao.com/v3/search"
     yes24_api_key: str = ""  # YES24 Open API 키(서버 전용, X-Api-Key 헤더)
     yes24_api_base_url: str = "https://apis.yes24.com/v1"
-    # 게시물 사진 저장소(local-feed LOCAL-1 F4). 키가 없으면 기기 메모리 저장소를 쓴다(시험·로컬)
-    supabase_service_role_key: str = ""
-    post_image_bucket: str = "post-images"
-    # AUTH-2 G3: 토큰의 session_id가 Supabase auth.sessions에 살아 있는지 본다(로그아웃한 세션 거부).
-    # 시험 DB(postgres:17)에는 auth 스키마가 없어 local·test 기본값은 꺼 둔다.
-    # 값을 주지 않으면 production은 켜고, production에서 명시적으로 끄면 시작하지 않는다.
-    auth_session_check: bool | None = None  # 아래 검사에서 True/False로 정해진다
+    supabase_client_id: str = ""
+    public_api_url: str = ""
+    post_image_dir: str = ""
     # 배포 웹 프런트엔드 출처(쉼표 구분). 비어 있으면 production에서 CORS를 켜지 않는다.
     cors_allowed_origins: str = ""
 
@@ -53,14 +50,23 @@ class Settings(BaseSettings):
         if self.app_env == "test" and host not in LOCAL_HOSTS:
             # 시험이 원격·운영 DB에 붙는 사고를 막는다(PROJECT.md §3-8)
             raise ValueError("APP_ENV=test에서는 localhost·127.0.0.1 DB만 쓸 수 있어요")
+        self.supabase_url = self.supabase_url.strip().rstrip("/")
         if self.app_env == "production" and not self.supabase_url:
             raise ValueError("production에서는 SUPABASE_URL이 필요해요")
-        if self.app_env == "production" and not self.supabase_service_role_key:
-            raise ValueError("production에서는 SUPABASE_SERVICE_ROLE_KEY가 필요해요")
-        if self.auth_session_check is None:
-            self.auth_session_check = self.app_env == "production"
-        if self.app_env == "production" and not self.auth_session_check:
-            raise ValueError("production에서는 AUTH_SESSION_CHECK=true가 필요해요")
+        self.supabase_client_id = self.supabase_client_id.strip()
+        if self.supabase_url and not self.supabase_client_id:
+            raise ValueError("SUPABASE_URL 설정 시 SUPABASE_CLIENT_ID가 필요해요")
+        self.post_image_dir = self.post_image_dir.strip()
+        self.public_api_url = self.public_api_url.strip().rstrip("/")
+        if self.app_env == "production" or self.post_image_dir or self.public_api_url:
+            if not self.post_image_dir:
+                raise ValueError("POST_IMAGE_DIR이 필요해요")
+            url = urlsplit(self.public_api_url)
+            if self.app_env == "production" and url.scheme != "https":
+                raise ValueError("production에서는 PUBLIC_API_URL에 HTTPS가 필요해요")
+            if (url.scheme not in ("http", "https") or not url.hostname or url.username is not None
+                    or url.query or url.fragment or url.path or any(c.isspace() for c in self.public_api_url)):
+                raise ValueError("PUBLIC_API_URL에 API 서버 주소가 필요해요")
         return self
 
 

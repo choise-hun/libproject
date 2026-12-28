@@ -25,6 +25,7 @@ from sqlalchemy.engine import Connection
 from app.auth import CurrentUser, ensure_user_profile_if_absent, get_current_user, lock_active_user
 from app.common import ApiError, now_kst
 from app.db import run_db
+from app.services.post_storage import DiskPostImageStorage, PostImageStorage, avatar_object_path, valid_image_path
 from app.routers.feed import feed_post, my_flags
 from app.routers.libraries import area_label_of
 from app.routers.posts import (ALLOWED_TYPES, MSG_STORAGE, MSG_TOO_LARGE, POST_COLUMNS, POST_IMAGE_MAX_BYTES,
@@ -131,15 +132,21 @@ async def get_my_profile(request: Request, user: CurrentUser = Depends(get_curre
             "WHERE u.id = :uid"), {"uid": user.id}).one()
 
     row = await run_db(request.app.state.engine, tx)
-    return my_profile(row)
+    return my_profile(row, request.app.state.post_storage)
 
 
-def my_profile(row: Any) -> dict[str, Any]:
+def my_profile(row: Any, storage: PostImageStorage) -> dict[str, Any]:
+    avatar_url = row.avatar_url
+    # 0010은 HTTPS만 저장한다. 로컬 HTTP에서도 소유자에게 실제 사진 주소를 반환한다.
+    if avatar_url and isinstance(storage, DiskPostImageStorage):
+        path = avatar_object_path(avatar_url, row.user_id)
+        if path and valid_image_path(path):
+            avatar_url = storage.public_url(path)
     return {
         "user_id": str(row.user_id),
         "nickname": row.nickname or DEFAULT_NICKNAME,
         "bio": row.bio,
-        "avatar_url": row.avatar_url,
+        "avatar_url": avatar_url,
         "updated_at": now_kst(row.updated_at or row.created_at).isoformat(timespec="seconds"),
     }
 
@@ -467,7 +474,7 @@ async def patch_my_profile(request: Request, body: ProfilePatch,
             "SELECT u.id AS user_id, u.created_at, p.nickname, p.bio, p.avatar_url, p.updated_at "
             "FROM users u JOIN user_profiles p ON p.user_id = u.id WHERE u.id = :uid"), {"uid": user.id}).one()
 
-    return my_profile(await run_db(request.app.state.engine, tx))
+    return my_profile(await run_db(request.app.state.engine, tx), request.app.state.post_storage)
 
 
 @router.post("/api/v1/uploads/avatar")

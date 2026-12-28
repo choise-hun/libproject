@@ -8,7 +8,6 @@ from alembic import command
 from sqlalchemy import text
 
 from app.routers.posts import reencode_without_exif
-from app.services.post_storage import SupabasePostImageStorage
 from tests.conftest import USER_A_ID, USER_B_ID
 from tests.provider_fakes import public_reference_data  # noqa: F401
 from tests.test_feed import LIB_1, LIB_2, T0, auth, books, client, isbn, seed  # noqa: F401
@@ -54,7 +53,6 @@ def test_post_detail_author_has_profile_id_but_no_user_id(client, auth, db_engin
 def test_public_media_hides_internal_ids_and_reads_existing_objects(client, auth, db_engine, monkeypatch):
     post = seed(db_engine, user_id=USER_B_ID, overlay=None)
     pid = public_id(db_engine, USER_B_ID)
-    legacy = SupabasePostImageStorage("https://fixture.invalid", "", "post-images")
     avatar_path = f"avatars/{USER_B_ID}/{uuid4()}.jpg"
     photo_path = f"{USER_B_ID}/{uuid4()}.jpg"
     jpeg = reencode_without_exif(png_bytes())[0]
@@ -63,7 +61,7 @@ def test_public_media_hides_internal_ids_and_reads_existing_objects(client, auth
     storage.put(photo_path, jpeg, "image/jpeg")
     with db_engine.begin() as c:
         c.execute(text("UPDATE user_profiles SET avatar_url = :url WHERE user_id = :uid"),
-                  {"url": legacy.public_url(avatar_path), "uid": USER_B_ID})
+                  {"url": f"https://fixture.invalid/storage/v1/object/public/post-images/{avatar_path}", "uid": USER_B_ID})
         c.execute(text("UPDATE posts SET image_kind = 'photo', image_value = :path WHERE id = :id"),
                   {"path": photo_path, "id": post})
 

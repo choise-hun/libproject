@@ -28,7 +28,7 @@ router = APIRouter()
 @dataclass(frozen=True)
 class CurrentUser:
     id: UUID
-    session_id: str | None
+    session_id: UUID
 
 
 @dataclass(frozen=True)
@@ -113,10 +113,14 @@ async def verify_access_token(request: Request) -> CurrentUser:
         raise ApiError(401, "AUTH_EXPIRED", MSG_EXPIRED) from exc
     except jwt.PyJWTError as exc:
         raise ApiError(401, "AUTH_INVALID", MSG_INVALID) from exc
-    if claims.get("role") != "authenticated":
+    client_id = claims.get("client_id")
+    if (claims.get("role") != "authenticated"
+            or not isinstance(client_id, str) or client_id != s.supabase_client_id
+            or claims.get("is_anonymous", False) is not False
+            or not isinstance(claims.get("session_id"), str)):
         raise ApiError(401, "AUTH_INVALID", MSG_INVALID)
     user_id = parse_uuid_or_raise_invalid(claims["sub"])
-    return CurrentUser(id=user_id, session_id=claims.get("session_id"))
+    return CurrentUser(id=user_id, session_id=parse_uuid_or_raise_invalid(claims["session_id"]))
 
 
 def select_user(conn: Connection, user_id: UUID) -> UserRow | None:
@@ -167,39 +171,38 @@ def nickname_of(conn: Connection, user_id: UUID) -> str:
     return nickname if nickname is not None else "이웃"
 
 
-def session_is_alive(conn: Connection, session_id: UUID, user_id: UUID) -> bool:
-    """Supabase는 로그아웃한 세션의 auth.sessions 행을 지운다. access JWT의 session_id = 그 행의 PK."""
-    return bool(
+def reject_revoked(conn: Connection, user: CurrentUser) -> None:
+    if conn.execute(
+        text("SELECT 1 FROM revoked_sessions WHERE session_id = :sid"),
+        {"sid": user.session_id},
+    ).scalar_one_or_none():
+        raise ApiError(401, "AUTH_INVALID", MSG_INVALID)
+
+
+@router.post("/api/v1/auth/logout", status_code=204)
+async def logout(request: Request, user: CurrentUser = Depends(verify_access_token)) -> None:
+    def tx(conn: Connection) -> None:
         conn.execute(
-            text("SELECT EXISTS (SELECT 1 FROM auth.sessions WHERE id = :sid AND user_id = :uid)"),
-            {"sid": session_id, "uid": user_id},
-        ).scalar_one()
-    )
+            text("INSERT INTO revoked_sessions (session_id, user_id) VALUES (:sid, :uid) "
+                 "ON CONFLICT (session_id) DO NOTHING"),
+            {"sid": user.session_id, "uid": user.id},
+        )
+
+    await run_db(request.app.state.engine, tx)
 
 
 async def get_current_user(request: Request) -> CurrentUser:
     user = await verify_access_token(request)
-    session_id: UUID | None = None
-    if request.app.state.settings.auth_session_check:
-        # AUTH-2 G3: 세션을 확인할 수 없는 토큰은 DB를 보기 전에 거부한다
-        if not isinstance(user.session_id, str):
-            raise ApiError(401, "AUTH_INVALID", MSG_INVALID)
-        session_id = parse_uuid_or_raise_invalid(user.session_id)
 
-    def tx(c: Connection) -> tuple[UserRow | None, bool]:
-        row = select_user(c, user.id)
-        if row is None or session_id is None:
-            return row, True
-        return row, session_is_alive(c, session_id, user.id)
+    def tx(conn: Connection) -> UserRow | None:
+        reject_revoked(conn, user)
+        return select_user(conn, user.id)
 
-    row, alive = await run_db(request.app.state.engine, tx)
+    row = await run_db(request.app.state.engine, tx)
     if row is None:
         raise ApiError(401, "AUTH_NOT_REGISTERED", MSG_NOT_REGISTERED)
     if row.status != "active":
         raise ApiError(403, "ACCOUNT_WITHDRAWN", MSG_WITHDRAWN)
-    if not alive:
-        # 로그아웃·철회된 세션: 갱신으로 살릴 수 없으므로 AUTH_EXPIRED가 아니라 다시 로그인(#13)
-        raise ApiError(401, "AUTH_INVALID", MSG_INVALID)
     request.state.user_row = row
     return user
 
@@ -215,6 +218,7 @@ async def create_session(
     request: Request, user: CurrentUser = Depends(verify_access_token)
 ) -> dict[str, Any]:
     def tx(c: Connection) -> tuple[UserRow, bool]:
+        reject_revoked(c, user)
         inserted = insert_user_if_absent(c, user.id)
         # 신규 등록은 users INSERT가 먼저 필요하다. 기존 계정도 프로필 쓰기 전에
         # 탈퇴와 직렬화해, 상태 조회 이후 탈퇴가 끼어 프로필이 되살아나지 않게 한다.

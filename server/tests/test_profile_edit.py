@@ -240,3 +240,14 @@ def test_patch_after_withdrawal_is_403(client, auth, db_engine):
     finally:
         client.app.dependency_overrides.pop(get_current_user, None)
     assert profile_row(db_engine) == before
+
+
+def test_disk_avatar_local_url(client, auth, tmp_path):
+    from app.services.post_storage import DiskPostImageStorage
+
+    client.app.state.post_storage = DiskPostImageStorage(str(tmp_path), "http://testserver")
+    path = upload(client, auth["A"], png_bytes(), "image/png").json()["avatar_path"]
+    url = f"http://testserver/api/v1/images/{path}"
+    assert patch(client, auth["A"], {"avatar_path": path}).json()["avatar_url"] == url
+    assert client.get("/api/v1/me/profile", headers=auth["A"]).json()["avatar_url"] == url
+    assert client.get(url).content.startswith(b"\xff\xd8\xff")
