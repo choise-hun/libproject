@@ -1,4 +1,4 @@
-import { supabase } from "./supabase";
+import { accessToken } from "./session";
 
 export const API_URL =
   process.env.EXPO_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -14,13 +14,12 @@ function resolveUrl(path: string): string {
   return `${API_URL}${normalized}`;
 }
 
-async function getAccessToken(): Promise<string | null> {
-  try {
-    const { data } = await supabase.auth.getSession();
-    return data.session?.access_token ?? null;
-  } catch {
-    return null;
-  }
+export async function revokeSession(token: string): Promise<void> {
+  const response = await fetch(resolveUrl("/api/v1/auth/logout"), {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (response.status !== 204) throw new Error("로그아웃 요청에 실패했어요.");
 }
 
 function buildAuthHeaders(
@@ -85,7 +84,7 @@ async function notifyIfWithdrawn(response: Response): Promise<void> {
     try {
       listener();
     } catch (error) {
-      console.warn("[onAccountWithdrawn]", error);
+      console.warn("[onAccountWithdrawn]");
     }
   }
 }
@@ -101,7 +100,7 @@ function throwIfAborted(signal: AbortSignal): void {
 }
 
 async function send(url: string, init: RequestInit | undefined, signal: AbortSignal): Promise<Response> {
-  const initialToken = await getAccessToken();
+  const initialToken = await accessToken();
   throwIfAborted(signal);
   const firstResponse = await fetch(url, {
     ...init,
@@ -116,10 +115,10 @@ async function send(url: string, init: RequestInit | undefined, signal: AbortSig
   const errorCode = await readErrorCode(firstResponse);
 
   if (errorCode === "AUTH_EXPIRED") {
-    const { data, error } = await supabase.auth.refreshSession();
+    if (!initialToken) return firstResponse;
+    const refreshedToken = await accessToken(initialToken).catch(() => null);
     throwIfAborted(signal);
-    const refreshedToken = data?.session?.access_token ?? null;
-    if (error || !refreshedToken) {
+    if (!refreshedToken) {
       return firstResponse;
     }
     return fetch(url, {
@@ -150,7 +149,7 @@ async function send(url: string, init: RequestInit | undefined, signal: AbortSig
 
 /**
  * 인증 헤더를 붙여 서버 API를 호출한다.
- * - 401 AUTH_EXPIRED: refreshSession() 1회 후 원 요청 1회 재전송
+ * - 401 AUTH_EXPIRED: 토큰 갱신 1회 후 원 요청 1회 재전송
  * - 401 AUTH_NOT_REGISTERED: POST /api/v1/auth/session(raw) 1회 후 원 요청 1회 재전송
  * - 복구 실패 시 원 요청을 다시 보내지 않고 실패 응답을 그대로 반환한다.
  * - 전체 복구·재전송은 요청당 최대 1회만 수행한다.

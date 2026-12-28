@@ -1,4 +1,3 @@
-import * as AppleAuthentication from "expo-apple-authentication";
 import { useLocalSearchParams, useRouter, type Href } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -12,7 +11,7 @@ import {
   type LayoutChangeEvent,
 } from "react-native";
 import { useAuth, useSignInError } from "../src/auth/AuthProvider";
-import { isAppleSignInAvailable, SignInResult } from "../src/auth/platform";
+import { SignInResult } from "../src/auth/platform";
 import { actionColors, panel, theme, type as T } from "../src/theme";
 import { Logo } from "../src/theme/Logo";
 
@@ -90,10 +89,9 @@ export default function LoginScreen(): React.JSX.Element {
   const insets = useSafeAreaInsets();
   const { width: winWidth, height: winHeight } = useWindowDimensions();
   const [boardSize, setBoardSize] = useState<{ width: number; height: number } | null>(null);
-  const { status, signInWithGoogle, signInWithApple } = useAuth();
+  const { status, signInWithGoogle } = useAuth();
   const { error: signInError, clearError: clearSignInError } =
     useSignInError?.() ?? { error: null, clearError: () => {} };
-  const [appleAvailable, setAppleAvailable] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorCopy, setErrorCopy] = useState("");
   const displayedError = errorCopy || signInError || "";
@@ -128,20 +126,8 @@ export default function LoginScreen(): React.JSX.Element {
     }
   }, [status, goHome]);
 
-  useEffect(() => {
-    let active = true;
-    void isAppleSignInAvailable().then((avail) => {
-      if (active) {
-        setAppleAvailable(avail);
-      }
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
-
   const handleSignIn = useCallback(
-    async (provider: "google" | "apple") => {
+    async () => {
       if (busyRef.current) {
         return;
       }
@@ -151,10 +137,7 @@ export default function LoginScreen(): React.JSX.Element {
       clearSignInError();
 
       try {
-        const result =
-          provider === "google"
-            ? await signInWithGoogle()
-            : await signInWithApple();
+        const result = await signInWithGoogle();
         if (result.ok) {
           goHome();
           return;
@@ -165,7 +148,7 @@ export default function LoginScreen(): React.JSX.Element {
         setBusy(false);
       }
     },
-    [clearSignInError, goHome, signInWithApple, signInWithGoogle]
+    [clearSignInError, goHome, signInWithGoogle]
   );
 
   const gridWidth = boardSize?.width ?? winWidth;
@@ -202,7 +185,7 @@ export default function LoginScreen(): React.JSX.Element {
           accessibilityRole="button"
           accessibilityState={{ disabled: busy }}
           disabled={busy}
-          onPress={() => void handleSignIn("google")}
+          onPress={() => void handleSignIn()}
           style={({ pressed }) => [
             styles.oauthButton,
             ACT.primary,
@@ -214,25 +197,6 @@ export default function LoginScreen(): React.JSX.Element {
             Google로 계속하기
           </Text>
         </Pressable>
-
-        {appleAvailable && (
-          <View
-            pointerEvents={busy ? "none" : "auto"}
-            style={[styles.appleContainer, busy && styles.disabledButton]}
-          >
-            <AppleAuthentication.AppleAuthenticationButton
-              buttonType={
-                AppleAuthentication.AppleAuthenticationButtonType.CONTINUE
-              }
-              buttonStyle={
-                AppleAuthentication.AppleAuthenticationButtonStyle.BLACK
-              }
-              cornerRadius={R.control}
-              style={styles.appleButton}
-              onPress={() => void handleSignIn("apple")}
-            />
-          </View>
-        )}
       </View>
     </View>
   );
@@ -309,13 +273,6 @@ const styles = StyleSheet.create({
   googleButtonText: {
     fontSize: 15,
     fontWeight: "500",
-  },
-  appleContainer: {
-    minHeight: 48,
-  },
-  appleButton: {
-    width: "100%",
-    height: 48,
   },
   disabledButton: {
     opacity: 0.5,
