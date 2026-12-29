@@ -1,9 +1,10 @@
 # Coolify는 모든 서비스에 같은 env_file을 붙인다. 필요한 값만 서비스별로 다시 지정한다.
+# 빈 문자열은 Coolify가 저장값으로 다시 채우므로 비밀이 아닌 고정값으로 덮는다.
 x-no-server-secrets: &no-server-secrets
-  POSTGRES_PASSWORD: ""
-  DATA4LIBRARY_API_KEY: ""
-  KAKAO_REST_API_KEY: ""
-  YES24_API_KEY: ""
+  POSTGRES_PASSWORD: "NOT_USED_BY_THIS_SERVICE"
+  DATA4LIBRARY_API_KEY: "NOT_USED_BY_THIS_SERVICE"
+  KAKAO_REST_API_KEY: "NOT_USED_BY_THIS_SERVICE"
+  YES24_API_KEY: "NOT_USED_BY_THIS_SERVICE"
 
 x-server: &server
   build: ./server
