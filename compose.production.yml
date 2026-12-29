@@ -37,6 +37,7 @@ services:
     <<: *server
     environment:
       <<: *api-env
+      DATA4LIBRARY_API_BASE_URL: https://data4library.kr/api
       DATA4LIBRARY_API_KEY: ${DATA4LIBRARY_API_KEY:-}
       KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
       YES24_API_KEY: ${YES24_API_KEY:-}
