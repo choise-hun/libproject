@@ -1,0 +1,76 @@
+x-server: &server
+  build: ./server
+  environment: &api-env
+    APP_ENV: production
+    DATABASE_URL: postgresql+psycopg://localone:${POSTGRES_PASSWORD:?required}@db:5432/localone
+    SUPABASE_URL: ${EXPO_PUBLIC_SUPABASE_URL:?required}
+    SUPABASE_CLIENT_ID: ${EXPO_PUBLIC_SUPABASE_CLIENT_ID:?required}
+    PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:?required}
+    POST_IMAGE_DIR: /data/photos
+    CORS_ALLOWED_ORIGINS: https://localone.choisehun-service.cloud
+
+services:
+  db:
+    image: postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: localone
+      POSTGRES_USER: localone
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U localone -d localone"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  migrate:
+    <<: *server
+    command: ["alembic", "upgrade", "head"]
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *server
+    environment:
+      <<: *api-env
+      DATA4LIBRARY_API_KEY: ${DATA4LIBRARY_API_KEY:-}
+      KAKAO_REST_API_KEY: ${KAKAO_REST_API_KEY:-}
+      YES24_API_KEY: ${YES24_API_KEY:-}
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - photos:/data/photos
+    ports:
+      - "127.0.0.1:18082:8080"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/v1/ready',timeout=4)"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 15s
+
+  web:
+    build:
+      context: ./mobile
+      args:
+        EXPO_PUBLIC_API_URL: ${EXPO_PUBLIC_API_URL:?required}
+        EXPO_PUBLIC_SUPABASE_URL: ${EXPO_PUBLIC_SUPABASE_URL:?required}
+        EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY:?required}
+        EXPO_PUBLIC_SUPABASE_CLIENT_ID: ${EXPO_PUBLIC_SUPABASE_CLIENT_ID:?required}
+        EXPO_PUBLIC_KAKAO_JS_KEY: ${EXPO_PUBLIC_KAKAO_JS_KEY:-}
+    depends_on:
+      api:
+        condition: service_healthy
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:18083:8080"
+
+volumes:
+  db-data:
+  photos:

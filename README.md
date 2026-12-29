@@ -2,11 +2,22 @@
 
 > **"도서관에 갈 사람만 쓰는 앱이 아니라, 앱을 열다 보면 동네 도서관에 가고 싶어지게 만드는 지역 독서 커뮤니티"**
 
-### 개인 서버 전환 중 (AK-8d)
+### 개인 서버 배포 준비 (AK-8f)
 
-AK-8d 병합부터 AK-8e 병합까지 main의 기존 앱은 로그인할 수 없습니다. 옛 배포는 영향을 받지 않습니다. 새 API 주소가 정해질 때까지 기기 배포용 빌드는 중단됩니다.
+개인 배포는 `compose.production.yml`을 사용합니다. 루트의 `docker-compose.yml`은 개발용입니다. 운영 OAuth와 외부 공개는 별도 승인 후 진행합니다.
 
-서버는 `SUPABASE_URL`을 설정하면 `SUPABASE_CLIENT_ID`가 필요합니다. 운영에서는 두 값과 `PUBLIC_API_URL`(API 서버 주소), `POST_IMAGE_DIR`(영구 볼륨 경로)을 지정하세요. 사진은 공개 주소로 조회할 수 있습니다. 자체 PostgreSQL 17의 빈 DB에 `server/`에서 `uv run alembic upgrade head`를 한 번 실행하고 성공한 뒤에만 서버를 시작하세요. 기존 사용자와 게시물은 이관하지 않습니다.
+1. drawyourhtml 배포 전 로그인 유지(T3)를 확인합니다. 운영 OAuth를 켜기 직전에 시험 프로젝트의 LiveClientIdTest 5건(T15)이 모두 통과해야 합니다. Site URL은 `https://app.choisehun-service.cloud`, 복귀 허용 주소는 그 아래 `/oauth/consent`입니다. Authorization Path는 `/oauth/consent`, 동적 등록은 끄고 Public 클라이언트 `libproject`의 콜백에 `https://localone.choisehun-service.cloud/login`과 `localone://auth-callback`을 등록합니다. 기존·신규 직접 로그인(T16)을 확인합니다.
+2. 웹과 기기의 공개 설정은 `mobile/.env.production`에서 맞춥니다. API 주소는 경로 없는 HTTPS origin입니다. Supabase URL·publishable 키·client ID가 비어 있으면 빌드가 차단됩니다. 카카오 JS 키는 지도를 사용할 때 웹 도메인 등록과 함께 설정합니다. 공개 값 변경 후에는 번들을 다시 빌드합니다.
+3. Coolify에는 동일한 공개 변수와 별도로 강한 무작위 `POSTGRES_PASSWORD`(URL에 안전한 영숫자·하이픈·밑줄 사용), 개인 `DATA4LIBRARY_API_KEY`, `KAKAO_REST_API_KEY`, `YES24_API_KEY`를 넣습니다. DB 암호와 제공자 키는 저장소·앱 빌드에 넣지 않습니다. Supabase service_role은 사용하지 않습니다.
+4. 배포 시 Compose 프로젝트 이름을 고정합니다. CLI로 검증할 때는 서버 변수를 환경에 주입하고 `docker compose --env-file mobile/.env.production -f compose.production.yml config -q`로 점검합니다. 전체 설정 출력에는 비밀값이 포함될 수 있습니다. 배포 승인 후 같은 옵션으로 `up -d --build --wait`를 실행합니다. 빈 PostgreSQL 17 → 일회성 migrate → API의 `/api/v1/ready` 성공 → 웹 순입니다. 마이그레이션 실패 시 배포를 중단합니다. DB는 호스트에 포트를 열지 않습니다.
+5. Cloudflare Tunnel에서 웹 `localone.choisehun-service.cloud`는 `127.0.0.1:18083`, API `localone-api.choisehun-service.cloud`는 `127.0.0.1:18082`로 연결합니다. 공개 전에는 시험 사용자만 접근하도록 제한합니다. 콜백 쿼리를 프록시 로그에도 남기지 않습니다. 사진은 공개 주소를 아는 사람이 볼 수 있습니다.
+6. 옛 사용자·글은 이관하지 않습니다. 정보나루 키의 잔여 한도와 시군구 코드를 확인하고 API 컨테이너에서 `python -m app.services.provider_engine sync-libraries <시군구코드 ...>`를 소량 실행해 소요 시간과 호출량을 확인한 뒤 전체 목록을 채웁니다.
+
+#### 백업과 복구
+
+별도 Linux 백업 장치에서 운영 Docker에 접근할 수 있는 승인된 context를 사용합니다. `LOCALONE_PROJECT`는 실제 Compose 프로젝트 이름, `BACKUP_MOUNT`는 별도 디스크 마운트 경로입니다. 쓰기가 없는 시간에 `scripts/backup-localone.sh`를 매일 한 번 예약합니다. 마운트와 컨테이너를 확인하고 DB 덤프와 사진을 순서대로 읽으므로 동시 쓰기가 있으면 시점 차이가 생길 수 있습니다. 실패한 `.partial.*` 폴더는 완료본으로 사용하지 않습니다. 보존 기간과 정리 작업은 별도로 설정합니다.
+
+공개 전 T17에서 로그인·글·사진과 재배포 후 보존, DB 외부 미노출을 확인합니다. 로그아웃 전에 T18로 두 API의 교차 토큰 거절과 데이터 비노출을 확인합니다. T19에서는 완료 폴더에서 `sha256sum -c SHA256SUMS` 확인 후 별도 빈 PostgreSQL 17 DB에 `pg_restore --exit-on-error -d <복원용DB> db.dump`, 별도 빈 폴더에 `tar -xf photos.tar -C <복원용폴더>`를 실행해 원본 행 수와 사진을 대조합니다. 실패 시 공개하지 않습니다. 장애 시 볼륨을 보존하고 이전 정상 이미지로 복귀합니다. 최초 배포라면 신규 노출을 중단합니다. 로그인 장애 시 운영 OAuth를 끄고 drawyourhtml 직접 로그인을 확인합니다.
 
 ---
 
